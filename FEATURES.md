@@ -1,0 +1,95 @@
+# SuperHotKey: features
+
+SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control and eye breaks. All shortcuts and settings live in one text file, `keys.ini`. For how to use each feature, see [USER_GUIDE.md](USER_GUIDE.md).
+
+**Caps** below means *hold CapsLock*: SuperHotKey turns CapsLock into an extra modifier key.
+
+## Keyboard and mouse
+
+| Feature | Default shortcut |
+|---|---|
+| Hold a key to hold the left mouse button (double-tap double-clicks) | `` ` `` |
+| …the right mouse button | `Shift+`` ` `` |
+| Type `` ` `` / `~` (since `` ` `` is now a mouse button) | `Caps+`` ` `` / `Caps+Shift+`` ` `` |
+| Tap CapsLock for Esc | `CapsLock` (tap) |
+| Arrow keys on the home row (Shift and Ctrl still work, to select or jump words) | `Caps+H/J/K/L` |
+| NumLock always on, CapsLock and ScrollLock always off | automatic |
+| Type ₹ | `Alt+Q` |
+| Volume down / up | `Win+F5` / `Win+F6` |
+| Sleep the PC | `Win+Shift+F12` |
+| Pause / resume all shortcuts | `Win+ScrollLock` or `Win+NumLock` |
+| Chords: two keys held together, e.g. CapsLock+A then H | `Caps+A+H` |
+| Shortcuts that work only in one app | `[keys: APP]` section |
+| Snippets: type a trigger, get text (`;date` → today's date) | `;date` |
+
+## Text and clipboard
+
+| Feature | Default shortcut |
+|---|---|
+| Change case of the selected text (UPPER, lower, Title, Sentence, fix line breaks, reverse) | `Ctrl+CapsLock` |
+| Paste as plain text | `Caps+V` |
+| Paste with any mix of changes: trimmed, one line, remove hard returns, remove blank lines, case, bullet or numbered list (with a live preview) | `Caps+Shift+V` |
+| Google the selected text | `Caps+G` |
+| Copy the colour under the pointer (`#RRGGBB`) | `Caps+C` |
+| The clipboard is always put back afterwards, and temporary contents stay out of Win+V history | automatic |
+
+## Windows and apps
+
+| Feature | Default shortcut |
+|---|---|
+| Bring an app to the front, cycle its windows, or start it | `Win+B` (browser), `Win+T` (terminal) |
+| Next window of the app in front (Window Hopper) | `Caps+Tab` |
+| Always on top, with a coloured frame around the pinned window | `Caps+T` |
+| Move the window to the other monitor | `Caps+M` |
+| Swap this window with the other monitor's / swap the two screens | `Caps+S` / `Caps+Shift+S` |
+| Pick from the windows on the monitor under the pointer | `Caps+W` |
+| Minimise everything on one monitor (again: bring it back) | `Caps+D` |
+| Bring back windows that ended up off screen | `Caps+R` |
+| Screenshot of the monitor under the pointer (copied and saved) | `Caps+P` |
+
+## Two monitors and the pointer
+
+| Feature | Default shortcut |
+|---|---|
+| Jump the pointer to the other monitor | `Caps+Space` |
+| Keep the pointer on one monitor (again: free it) | `Caps+X` |
+| Dim the monitor you're not using (follows the pointer) | `Caps+I` |
+
+## Monitor controls
+
+| Feature | Default shortcut |
+|---|---|
+| Brightness up / down for the monitor under the pointer (Shift: both) | `Caps+=` / `Caps+-` |
+| Brightness and warmth panel, per monitor, with day/night values | `Caps+B` |
+| Day/night schedule: brightness and warmth fade at set times or at sunrise/sunset, separately for each monitor | `Caps+B` panel, `[display]` |
+| Put the other monitor to sleep / wake it | `Caps+O` |
+| Make another monitor the main display, or turn one off or on in Windows (with a 15-second undo) | tray > Displays |
+| Wallpaper slideshow with a separate picture folder for each monitor | tray > Wallpaper, `Caps+Shift+W` |
+| Monitors are named Monitor 1, Monitor 2, … from left to right; a replacement monitor takes over its place's settings | automatic |
+
+## Eye breaks
+
+| Feature | Default |
+|---|---|
+| Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance | on |
+| A notice 10 seconds before, with *Start now* (and *Postpone 5 min* if allowed) | on |
+| Time away (5 minutes idle, locked, asleep) counts as a rest | automatic |
+| Keys are blocked during a break; Esc and Alt+F4 don't end it; optional Skip button | `allow_skip` |
+| Take a break now | tray menu |
+
+## Lists and help
+
+| Feature | Default shortcut |
+|---|---|
+| List of every shortcut | left-click the tray icon |
+| Windows' own shortcuts | `Caps+/` |
+| Fn keys Shortcuts: your keyboard's Fn-key combinations | `Caps+F` |
+| Your own reference lists (`[list: NAME]` sections) | `show_list` action |
+
+## The app itself
+
+- A tray icon: blue when running, grey when paused, with an amber dot while keep-awake is on (`Caps+A`; `Caps+A+H` / `+1` / `+2` for 30 minutes / 1 hour / 2 hours).
+- *Start with Windows* tick in the tray menu (runs with your normal rights).
+- Settings in one text file, `keys.ini`. *Reload settings* applies changes; mistakes are reported with their line number, and the other lines keep working.
+- Works on its own: no installer and nothing extra to install. It's built with the compiler that comes with Windows.
+- A log, `SuperHotKey.log`, records problems and a trail of which shortcuts ran (never what you type).

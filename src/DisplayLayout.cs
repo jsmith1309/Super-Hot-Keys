@@ -22,6 +22,19 @@ namespace SuperHotKey
         // Settings remembered for monitors turned off here, so they can come back as they were.
         private static readonly Dictionary<string, Native.DEVMODE> detachedModes = new Dictionary<string, Native.DEVMODE>(StringComparer.OrdinalIgnoreCase);
 
+        // "Monitor 1" etc. for an output: its current number if it's on, else the number it had.
+        private static readonly Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        private static string NameOf(string device)
+        {
+            using (new DpiScope())
+            {
+                foreach (Display d in Displays.All()) names[d.DeviceName] = d.Name;
+            }
+            string n;
+            return names.TryGetValue(device, out n) ? n : "the other monitor";
+        }
+
         private static List<Output> Outputs()
         {
             List<Output> list = new List<Output>();
@@ -36,7 +49,7 @@ namespace SuperHotKey
                 if (!Native.EnumDisplayDevices(ad.DeviceName, 0, ref md, Native.EDD_GET_DEVICE_INTERFACE_NAME)) continue;
                 Output o = new Output();
                 o.DeviceName = ad.DeviceName;
-                o.Model = Displays.ModelOf(md.DeviceID) ?? ad.DeviceName;
+                o.Model = NameOf(ad.DeviceName);
                 o.Attached = (ad.StateFlags & Native.DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) != 0;
                 o.Primary = (ad.StateFlags & Native.DISPLAY_DEVICE_PRIMARY_DEVICE) != 0;
                 o.Mode = NewMode();

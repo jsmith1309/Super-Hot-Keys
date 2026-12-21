@@ -178,10 +178,10 @@ namespace SuperHotKey.Tests
             True(km.Find(VK.NumLock, 0, false) == null, "keys.ini: NumLock alone is not a shortcut (stays locked on)");
             Eq(1, c.Snippets.Count, "keys.ini snippets");
             InfoList fnList = c.FindList("Fn keys Shortcuts");
-            True(fnList != null && fnList.Rows.Count >= 20, "keys.ini: compact keyboard list");
-            True(fnList != null && fnList.Rows.Exists(delegate(InfoRow r) { return r.Keys == "Fn + I" && r.Text.StartsWith("ScrollLock"); }), "keys.ini: keyboard Fn + I is ScrollLock");
-            True(fnList != null && fnList.Rows.Exists(delegate(InfoRow r) { return r.Keys == "Fn + \\"; }), "keys.ini: keyboard backslash row parsed");
-            True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+F" && b.Action == "show_list"; }), "keys.ini: Caps+F shows the keyboard list");
+            True(fnList != null && fnList.Rows.Count >= 20, "keys.ini: Fn keys list");
+            True(fnList != null && fnList.Rows.Exists(delegate(InfoRow r) { return r.Keys == "Fn + I" && r.Text.StartsWith("ScrollLock"); }), "keys.ini: Fn + I is ScrollLock");
+            True(fnList != null && fnList.Rows.Exists(delegate(InfoRow r) { return r.Keys == "Fn + \\"; }), "keys.ini: backslash row parsed");
+            True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+F" && b.Action == "show_list"; }), "keys.ini: Caps+F shows the Fn keys list");
             InfoList win = c.FindList("Windows shortcuts");
             True(win != null && win.Rows.Count >= 30, "keys.ini: Windows shortcuts list");
             True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+A+H" && (int)b.Data == 30; }), "keys.ini: Caps+A+H = 30 minutes awake");
@@ -280,7 +280,7 @@ namespace SuperHotKey.Tests
             Eq("a\r\nb", TextTools.RemoveBlankLines("a\n\n   \nb"), "remove blank lines");
             Eq("\u2022 apples\r\n\u2022 pears", TextTools.BulletList("- apples\n\n2. pears"), "bullet list replaces old markers");
             Eq("1. apples\r\n2. pears", TextTools.NumberedList("\u2022 apples\npears"), "numbered list");
-            // The owner's example: remove hard returns + remove blank lines + numbered list.
+            // The example from the request: remove hard returns + remove blank lines + numbered list.
             string pdf = "First point that was\r\nbroken over lines.\r\n\r\nSecond point,\r\nalso broken.\r\n\r\n\r\nThird.";
             Eq("1. First point that was broken over lines.\r\n2. Second point, also broken.\r\n3. Third.",
                 TextTools.ApplyPasteOptions(pdf, new List<string> { "numbers", "blanklines", "hardreturns" }), "combined options, any tick order");
@@ -318,17 +318,17 @@ namespace SuperHotKey.Tests
             True(Math.Abs(set - (15 * 60 + 53)) <= 10, "London sunset ~15:53 on 21 Dec, got " + set / 60 + ":" + set % 60);
             True(!DisplayMath.SunTimes(new DateTime(2026, 12, 21), 80, 0, 0, out rise, out set), "no sunrise near the North Pole in December");
             Eq(55, DisplayMath.Lerp(70, 40, 0.5), "lerp");
-            List<int> offOnly = MonitorControl.VcpValues("(prot(monitor)type(LCD)model(Monitor 2)vcp(02 04 D6(01 05) DF)mswhql(1))", "D6");
-            True(offOnly != null && offOnly.Count == 2 && offOnly[0] == 1 && offOnly[1] == 5, "Monitor 2 lists power modes 01 05");
+            List<int> offOnly = MonitorControl.VcpValues("(prot(monitor)type(LCD)model(MODEL-B)vcp(02 04 D6(01 05) DF)mswhql(1))", "D6");
+            True(offOnly != null && offOnly.Count == 2 && offOnly[0] == 1 && offOnly[1] == 5, "a monitor listing power modes 01 05");
             List<int> standby = MonitorControl.VcpValues("vcp(10 12 D6(01 04 05) DF E0(00 01))", "d6");
-            True(standby != null && standby.Contains(4), "Monitor 1 lists standby (04)");
+            True(standby != null && standby.Contains(4), "a monitor listing standby (04)");
             True(MonitorControl.VcpValues("vcp(10 12)", "D6") == null, "no D6 listed");
 
             byte[] edid = new byte[128];
             int o = 72; edid[o + 3] = 0xFC;
-            byte[] name = System.Text.Encoding.ASCII.GetBytes("Monitor 1\n     ");
+            byte[] name = System.Text.Encoding.ASCII.GetBytes("MODEL-A\n     ");
             Array.Copy(name, 0, edid, o + 5, name.Length);
-            Eq("Monitor 1", Displays.EdidName(edid), "EDID model name");
+            Eq("MODEL-A", Displays.EdidName(edid), "EDID model name");
             Eq(null, Displays.EdidName(new byte[10]), "short EDID");
         }
 
@@ -365,7 +365,7 @@ namespace SuperHotKey.Tests
             Eq(70, p.DayBrightness, "day brightness");
             Eq(40, p.NightBrightness, "night brightness (order doesn't matter)");
             Eq(3400, p.NightTemp, "night warmth");
-            Eq(30, c.Profiles["Monitor 2"].NightBrightness, "model with a space");
+            Eq(30, c.Profiles["Monitor 2"].NightBrightness, "name with a space");
             Eq(30, c.WallpaperMinutes, "wallpaper interval");
             Eq("D:\\Pictures\\Tall", c.WallpaperFolders["monitor 2"], "wallpaper folder, quotes removed");
 

@@ -249,8 +249,8 @@ namespace SuperHotKey
             foreach (Display d in displays)
             {
                 string folder;
-                c.WallpaperFolders.TryGetValue(d.Model, out folder);
-                string model = d.Model;
+                c.WallpaperFolders.TryGetValue(d.Name, out folder);
+                string model = d.Name;
                 string label = string.Format("{0}: {1}", d.Label, string.IsNullOrEmpty(folder) ? "choose a folder\u2026" : Shorten(folder) + "\u2026");
                 string current = folder;
                 wallpaperMenu.DropDownItems.Add(label.Replace("&", "&&"), null, delegate { ChooseWallpaperFolder(model, current); });

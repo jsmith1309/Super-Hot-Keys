@@ -10,18 +10,18 @@ For each item, put an `x` in the box if you want it (`- [x] I want this`), and w
 
 ## Your setup (detected 2026-12-21)
 
-| | Main (primary) | Second |
+| | Monitor 1 (main) | Monitor 2 |
 |---|---|---|
-| Model | Monitor 1, 27" 4K | Monitor 2, 27" 1080p |
+| Size | 27" 4K | 27" 1080p |
 | As set up | 3840×2160 landscape, **150%** scaling | **portrait** 1080×1920, **100%** scaling, to the right |
 | Brightness control from software (DDC/CI) | yes | yes |
 
 What that means:
-- **The mouse snags.** In pixels, the shared edge is only 1920 tall on the Monitor 2 side but 2160 on the Monitor 1 side, so the bottom strip of the Monitor 1's right edge leads nowhere. And because the screens are physically different sizes and orientations, the pointer jumps up or down when it crosses.
+- **The mouse snags.** In pixels, the shared edge is only 1920 tall on the Monitor 2 side but 2160 on the Monitor 1 side, so the bottom strip of Monitor 1's right edge leads nowhere. And because the screens are physically different sizes and orientations, the pointer jumps up or down when it crosses.
 - **Windows change size between screens** (150% vs 100% scaling), and wide windows don't fit the portrait screen.
 - **Both monitors accept brightness control**, so brightness hotkeys and sliders will work.
 
-Is this right? Anything to add (e.g. what you use each screen for, which side the Monitor 2 physically sits on, whether you game)?
+Is this right? Anything to add (e.g. what you use each screen for, which side Monitor 2 physically sits on, whether you game)?
 - **Comments:**
 
 ---
@@ -121,7 +121,7 @@ In `keys.ini`, e.g. "a chat app always on Monitor 2, top half". When the app's w
 - **Comments:**
 
 ### Snap positions per monitor · Medium · Useful for you: **High**
-Hotkeys that place the active window in a slot, e.g. on the portrait Monitor 2: top half, bottom half, top third; on the 4K: left/right half, thirds, a centred size. The slots are defined in `keys.ini`. (Same idea as "FancyZones lite" in the PowerToys wishlist; tick it in one place.)
+Hotkeys that place the active window in a slot, e.g. on the portrait Monitor 2: top half, bottom half, top third; on Monitor 1: left/right half, thirds, a centred size. The slots are defined in `keys.ini`. (Same idea as "FancyZones lite" in the PowerToys wishlist; tick it in one place.)
 *Seen in:* AMM (Desktop Divider), DF (window snapping), PowerToys (FancyZones)
 - [x] I want this
 - **Comments:**
@@ -137,7 +137,7 @@ Extra buttons drawn on every window's title bar (e.g. "move to other monitor"). 
 ## Monitor controls
 
 ### Brightness hotkeys and sliders · Medium · Useful for you: **High**
-Hotkeys for brightness up/down: each monitor, or both together. Plus a small slider popup from the tray. Your Monitor 1 and Monitor 2 both answered the brightness test. Optional: keep both at a matching perceived brightness, and contrast control.
+Hotkeys for brightness up/down: each monitor, or both together. Plus a small slider popup from the tray. Both monitors answered the brightness test. Optional: keep both at a matching perceived brightness, and contrast control.
 *Seen in:* TT, MON, DF
 - [x] I want this
 - **Comments:**
@@ -149,7 +149,7 @@ E.g. 70% by day, 35% after 9 pm, changing gradually.
 - **Comments:**
 
 ### Turn one monitor off / on · Easy–Medium · Useful for you: Medium
-A hotkey puts one monitor to sleep (e.g. the Monitor 2 while gaming or watching a film) and wakes it again. Uses the same monitor control as brightness. Some monitors won't wake that way and need their power button; we'd test yours first.
+A hotkey puts one monitor to sleep (e.g. Monitor 2 while gaming or watching a film) and wakes it again. Uses the same monitor control as brightness. Some monitors won't wake that way and need their power button; we'd test yours first.
 *Seen in:* MMT, TT
 - [x] I want this
 - **Comments:**
@@ -161,13 +161,13 @@ Darkens the other screen (adjustable, e.g. 50%) while you work on one; it lights
 - **Comments:**
 
 ### Switch the main (primary) monitor / disable one in Windows · Medium · Useful for you: Low–Medium
-A hotkey makes the Monitor 2 the primary display, or detaches it from the desktop entirely (as Win+P "PC screen only" does, but for a chosen monitor). Always with the 15-second "keep this?" safety countdown.
+A hotkey makes Monitor 2 the primary display, or detaches it from the desktop entirely (as Win+P "PC screen only" does, but for a chosen monitor). Always with the 15-second "keep this?" safety countdown.
 *Seen in:* MMT
 - [x] I want this
 - **Comments:**
 
 ### Display profiles · Medium–Hard · Useful for you: Low
-Save and switch whole setups: which monitors are on, resolution, scaling, orientation, primary. Mainly useful if you change setups often (e.g. a TV for films, or turning the Monitor 2 landscape now and then).
+Save and switch whole setups: which monitors are on, resolution, scaling, orientation, primary. Mainly useful if you change setups often (e.g. a TV for films, or turning Monitor 2 landscape now and then).
 *Seen in:* MMT, DF, AMM
 - [ ] I want this
 - **Comments:**

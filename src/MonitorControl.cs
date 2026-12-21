@@ -206,14 +206,14 @@ namespace SuperHotKey
         public static void SetBrightness(Display d, int pct, Action<bool> done)
         {
             pct = Math.Max(0, Math.Min(100, pct));
-            lock (pendingBrightness) pendingBrightness[d.Model] = pct;
+            lock (pendingBrightness) pendingBrightness[d.Name] = pct;
             Post(delegate
             {
                 int value;
                 lock (pendingBrightness)
                 {
-                    if (!pendingBrightness.TryGetValue(d.Model, out value)) return; // a later call already sent it
-                    pendingBrightness.Remove(d.Model);
+                    if (!pendingBrightness.TryGetValue(d.Name, out value)) return; // a later call already sent it
+                    pendingBrightness.Remove(d.Name);
                 }
                 bool ok = WriteNow(d, value);
                 if (done != null) TrayApp.RunOnUi(delegate { done(ok); });
@@ -225,7 +225,7 @@ namespace SuperHotKey
         {
             Post(delegate
             {
-                int now = KnownBrightness(d.Model);
+                int now = KnownBrightness(d.Name);
                 if (now < 0) now = ReadNow(d);
                 int result = -1;
                 if (now >= 0)
@@ -240,7 +240,7 @@ namespace SuperHotKey
         // Warmth via the display's colour ramp. 6500 = neutral.
         public static void SetWarmth(Display d, int kelvin)
         {
-            lock (warmth) warmth[d.Model] = kelvin;
+            lock (warmth) warmth[d.Name] = kelvin;
             string device = d.DeviceName;
             Post(delegate
             {
@@ -272,16 +272,16 @@ namespace SuperHotKey
                     IntPtr h;
                     uint offMode = OffMode(other);
                     bool ok = PhysicalHandle(other, out h) && Native.SetVCPFeature(h, 0xD6, offMode);
-                    if (ok) lock (poweredOff) poweredOff.Add(other.Model);
-                    Say(done, ok ? other.Label + ": asleep (Caps+O again wakes it)" : other.Model + " didn't accept the power command");
+                    if (ok) lock (poweredOff) poweredOff.Add(other.Name);
+                    Say(done, ok ? other.Label + ": asleep (Caps+O again wakes it)" : other.Name + " didn't accept the power command");
                     return;
                 }
 
                 // Wake: the DDC/CI "on" command first, a few times (a sleeping monitor's
                 // control channel can take a moment to answer).
-                // Monitors already known to ignore it (the Monitor 1) skip straight to the Windows way.
+                // Monitors already known to ignore it skip straight to the Windows way.
                 List<Display> still = asleep;
-                bool known = still.TrueForAll(delegate(Display d) { lock (windowsWake) return windowsWake.Contains(d.Model); });
+                bool known = still.TrueForAll(delegate(Display d) { lock (windowsWake) return windowsWake.Contains(d.Name); });
                 for (int attempt = 0; attempt < 3 && still.Count > 0 && !known; attempt++)
                 {
                     foreach (Display d in still)
@@ -298,7 +298,7 @@ namespace SuperHotKey
                     Say(done, "Monitor awake");
                     return;
                 }
-                // Many monitors ignore "on" while asleep (the Monitor 1 does). What wakes them is the
+                // Many monitors ignore "on" while asleep. What wakes them is the
                 // video signal stopping and starting: have Windows switch the displays off, then
                 // wake them with a tiny mouse movement. Both screens go dark for a few seconds.
                 Native.PostMessage(new IntPtr(0xFFFF), Native.WM_SYSCOMMAND, new IntPtr(Native.SC_MONITORPOWER), new IntPtr(2));
@@ -311,11 +311,11 @@ namespace SuperHotKey
                 {
                     foreach (Display d in cycled)
                     {
-                        if (!still.Contains(d)) windowsWake.Add(d.Model);
+                        if (!still.Contains(d)) windowsWake.Add(d.Name);
                     }
                 }
                 MarkAwake(asleep.FindAll(delegate(Display d) { return !still.Contains(d); }));
-                Say(done, still.Count == 0 ? "Monitor awake" : still[0].Model + " is still asleep: use its power button");
+                Say(done, still.Count == 0 ? "Monitor awake" : still[0].Name + " is still asleep: use its power button");
             });
         }
 
@@ -328,32 +328,32 @@ namespace SuperHotKey
         {
             lock (poweredOff)
             {
-                foreach (Display d in list) poweredOff.Remove(d.Model);
+                foreach (Display d in list) poweredOff.Remove(d.Name);
             }
         }
 
-        // Asleep: says so, or doesn't answer at all after we put it to sleep (the Monitor 2 goes
-        // silent while off).
+        // Asleep: says so, or doesn't answer at all after we put it to sleep (some monitors
+        // go silent while off).
         private static bool IsAsleep(Display d)
         {
             int mode = PowerMode(d);
             if (mode > 1) return true;
-            if (mode == 0) lock (poweredOff) return poweredOff.Contains(d.Model);
+            if (mode == 0) lock (poweredOff) return poweredOff.Contains(d.Name);
             return false;
         }
 
         private static readonly Dictionary<string, uint> offModes = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase);
 
         // The "off" power mode this monitor accepts, from its DDC/CI capabilities list:
-        // 04 (standby) if listed (the Monitor 1), else 05 (off; the Monitor 2 only has 01 and 05).
+        // 04 (standby) if listed, else 05 (off; some monitors only list 01 and 05).
         private static uint OffMode(Display d)
         {
             uint mode;
-            if (offModes.TryGetValue(d.Model, out mode)) return mode;
+            if (offModes.TryGetValue(d.Name, out mode)) return mode;
             mode = 4;
             List<int> listed = PowerModesListed(d);
             if (listed != null && !listed.Contains(4) && listed.Contains(5)) mode = 5;
-            offModes[d.Model] = mode;
+            offModes[d.Name] = mode;
             return mode;
         }
 
@@ -415,7 +415,7 @@ namespace SuperHotKey
                 if (Native.GetMonitorBrightness(h, out min, out cur, out max) && max > min)
                 {
                     int pct = (int)Math.Round((cur - min) * 100.0 / (max - min));
-                    lock (brightness) brightness[d.Model] = pct;
+                    lock (brightness) brightness[d.Name] = pct;
                     return pct;
                 }
                 Drop(d);
@@ -436,13 +436,13 @@ namespace SuperHotKey
                     value = (uint)Math.Round(min + (max - min) * pct / 100.0);
                 if (Native.SetMonitorBrightness(h, value))
                 {
-                    lock (brightness) brightness[d.Model] = pct;
+                    lock (brightness) brightness[d.Name] = pct;
                     return true;
                 }
                 Drop(d);
                 Thread.Sleep(50);
             }
-            Log.Write(string.Format("{0}: the monitor didn't accept a brightness change", d.Model));
+            Log.Write(string.Format("{0}: the monitor didn't accept a brightness change", d.Name));
             return false;
         }
 
@@ -481,7 +481,7 @@ namespace SuperHotKey
         }
     }
 
-    // The day/night schedule, like other screen-tint apps: each monitor with a [display: MODEL] section gets its
+    // The day/night schedule (like screen-tint apps): each monitor with a [display: Monitor N] section gets its
     // day and night brightness and warmth, fading between them. A manual change (hotkey or
     // slider) stays until the next part of the schedule begins. UI thread.
     internal sealed class DisplayScheduler
@@ -527,7 +527,7 @@ namespace SuperHotKey
             // Leave the screens with neutral colours.
             foreach (Display d in DisplaysNow())
             {
-                if (desiredWarmth.ContainsKey(d.Model)) MonitorControl.SetWarmth(d, 6500);
+                if (desiredWarmth.ContainsKey(d.Name)) MonitorControl.SetWarmth(d, 6500);
             }
         }
 
@@ -593,17 +593,17 @@ namespace SuperHotKey
             foreach (Display d in DisplaysNow())
             {
                 DisplayProfile p;
-                if (scheduled && config.Profiles.TryGetValue(d.Model, out p))
+                if (scheduled && config.Profiles.TryGetValue(d.Name, out p))
                 {
                     int seen;
-                    if (!segmentSeen.TryGetValue(d.Model, out seen) || seen != segment)
+                    if (!segmentSeen.TryGetValue(d.Name, out seen) || seen != segment)
                     {
                         // A new part of the schedule: manual changes give way to it.
-                        segmentSeen[d.Model] = segment;
-                        brightnessManual.Remove(d.Model);
-                        warmthManual.Remove(d.Model);
+                        segmentSeen[d.Name] = segment;
+                        brightnessManual.Remove(d.Name);
+                        warmthManual.Remove(d.Name);
                     }
-                    if (!brightnessManual.Contains(d.Model) && !MonitorControl.IsPoweredOff(d.Model))
+                    if (!brightnessManual.Contains(d.Name) && !MonitorControl.IsPoweredOff(d.Name))
                     {
                         int day = p.DayBrightness, night = p.NightBrightness;
                         if (day < 0) day = night;
@@ -612,23 +612,23 @@ namespace SuperHotKey
                         {
                             int target = DisplayMath.Lerp(day, night, f);
                             int applied;
-                            if (!appliedBrightness.TryGetValue(d.Model, out applied) || applied != target)
+                            if (!appliedBrightness.TryGetValue(d.Name, out applied) || applied != target)
                             {
-                                appliedBrightness[d.Model] = target;
+                                appliedBrightness[d.Name] = target;
                                 MonitorControl.SetBrightness(d, target, null);
                             }
                         }
                     }
-                    if (!warmthManual.Contains(d.Model))
-                        desiredWarmth[d.Model] = DisplayMath.Lerp(p.DayTemp, p.NightTemp, f);
+                    if (!warmthManual.Contains(d.Name))
+                        desiredWarmth[d.Name] = DisplayMath.Lerp(p.DayTemp, p.NightTemp, f);
                 }
 
                 // Re-apply the warmth every tick: Windows and games reset colour ramps.
                 int k;
-                if (desiredWarmth.TryGetValue(d.Model, out k))
+                if (desiredWarmth.TryGetValue(d.Name, out k))
                 {
                     MonitorControl.SetWarmth(d, k);
-                    if (k == 6500 && !(scheduled && config.Profiles.ContainsKey(d.Model))) desiredWarmth.Remove(d.Model);
+                    if (k == 6500 && !(scheduled && config.Profiles.ContainsKey(d.Name))) desiredWarmth.Remove(d.Name);
                 }
             }
         }

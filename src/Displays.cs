@@ -6,7 +6,7 @@ namespace SuperHotKey
 {
     // While it exists, the current thread works in physical pixels on every monitor, whatever
     // each monitor's scaling. (SuperHotKey itself is "system DPI aware": without this, positions
-    // on your 100% Monitor 2 would be scaled to suit the 150% Monitor 1.)
+    // on a 100% monitor would be scaled to suit a 150% one.)
     //   using (new DpiScope()) { ... }
     internal sealed class DpiScope : IDisposable
     {
@@ -32,9 +32,12 @@ namespace SuperHotKey
         public int Number;           // 1, 2, ... from left to right
         public string DeviceName;    // \\.\DISPLAY1: what Windows calls the output
         public string DevicePath;    // \\?\DISPLAY#ABC0000#...: the monitor itself
-        public string Model;         // "Monitor 1", from the monitor's EDID; settings are kept under this name
+        public string Model;         // the model name from the monitor's EDID (internal; never shown)
 
-        public string Label { get { return string.Format("Monitor {0} \u00B7 {1}", Number, Model); } }
+        // "Monitor 1", "Monitor 2", ... numbered left to right. Settings are kept under this name,
+        // so a replacement monitor in the same place takes over the old one's settings.
+        public string Name { get { return "Monitor " + Number; } }
+        public string Label { get { return Name; } }
 
         public int Width { get { return Bounds.Right - Bounds.Left; } }
         public int Height { get { return Bounds.Bottom - Bounds.Top; } }

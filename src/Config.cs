@@ -49,7 +49,7 @@ namespace SuperHotKey
 
     internal enum ScheduleMode { Off, Times, Sun }
 
-    // A [display: MODEL] section: what one monitor should be by day and by night.
+    // A [display: Monitor N] section: what one monitor should be by day and by night.
     internal sealed class DisplayProfile
     {
         public string Model;
@@ -136,7 +136,7 @@ namespace SuperHotKey
                     else if (section.StartsWith("display:"))
                     {
                         string model = raw.Substring(8).Trim();
-                        if (model.Length == 0) { c.Error(lineNo, "a monitor section needs its model name: [display: Monitor 1]"); section = "skip"; }
+                        if (model.Length == 0) { c.Error(lineNo, "a monitor section needs its name: [display: Monitor 1]"); section = "skip"; }
                         else if (c.Profiles.ContainsKey(model)) { c.Error(lineNo, string.Format("[display: {0}] appears twice", model)); section = "skip"; }
                         else
                         {

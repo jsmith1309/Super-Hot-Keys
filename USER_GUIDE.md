@@ -1,0 +1,379 @@
+# SuperHotKey user guide
+
+SuperHotKey runs quietly in the corner of your taskbar and gives you keyboard shortcuts for everyday jobs: a key that works as a mouse button, quick text tidying, window juggling across two monitors, monitor brightness and warmth, wallpapers, and regular eye breaks.
+
+A one-page overview of everything is in [FEATURES.md](FEATURES.md).
+
+## Contents
+
+1. [Starting, pausing and stopping](#starting-pausing-and-stopping)
+2. [The tray icon](#the-tray-icon)
+3. [CapsLock: your extra key](#capslock-your-extra-key)
+4. [Everyday shortcuts](#everyday-shortcuts)
+5. [Working with text](#working-with-text)
+6. [Windows and apps](#windows-and-apps)
+7. [Two monitors](#two-monitors)
+8. [Brightness, warmth and the day/night schedule](#brightness-warmth-and-the-daynight-schedule)
+9. [Monitor sleep, dimming and the main display](#monitor-sleep-dimming-and-the-main-display)
+10. [Wallpaper slideshow](#wallpaper-slideshow)
+11. [Eye breaks](#eye-breaks)
+12. [Keep awake](#keep-awake)
+13. [Snippets](#snippets)
+14. [Reference lists](#reference-lists)
+15. [Changing your shortcuts](#changing-your-shortcuts)
+16. [Good to know](#good-to-know)
+17. [Something not right?](#something-not-right)
+
+---
+
+## Starting, pausing and stopping
+
+- **Starting:** SuperHotKey starts by itself when you sign in to Windows, as long as **Start with Windows** is ticked in the tray menu. To start it by hand, double-click `SuperHotKey.exe` in the SuperHotKey folder.
+- **Pausing:** press **Win+ScrollLock** or **Win+NumLock** (handy on keyboards without a ScrollLock key). The tray icon turns grey and every shortcut stops, except that NumLock stays on and CapsLock and ScrollLock stay off. Press it again to resume. *Pause* is also in the tray menu.
+- **Stopping:** right-click the tray icon and choose **Exit**.
+
+Only one copy can run at a time. If you start it twice, a message tells you it's already running.
+
+---
+
+## The tray icon
+
+The tray icon is a blue square with an **S**, by the clock at the bottom right of the screen. If you can't see it, click the small **^** arrow there.
+
+| What you see | Meaning |
+|---|---|
+| Blue **S** | Running |
+| Grey **S** | Paused |
+| Amber dot | Keep awake is on |
+
+**Left-click** the icon for a list of every shortcut and what it does.
+
+**Right-click** it for the menu:
+
+| Item | What it does |
+|---|---|
+| Show shortcuts | The same list as a left-click |
+| Fn keys Shortcuts, Windows shortcuts | Your reference lists ([more](#reference-lists)) |
+| Pause | Turns all shortcuts off or on |
+| Keep awake | Stops the PC and screens going to sleep ([more](#keep-awake)) |
+| Start with Windows | Start SuperHotKey when you sign in |
+| Eye breaks | On or off; shows when the next one is due ([more](#eye-breaks)) |
+| Take an eye break now | Starts a break straight away |
+| Displays | Brightness panel, dimming, monitor sleep, main display ([more](#monitor-sleep-dimming-and-the-main-display)) |
+| Wallpaper | Picture folders and timing for each monitor ([more](#wallpaper-slideshow)) |
+| Open settings (keys.ini) | Opens your settings file in Notepad |
+| Reload settings | Applies changes you made to the settings file |
+| Exit | Closes SuperHotKey |
+
+Many actions show a short message near the bottom of the screen, such as "Keep awake: on", so you know they worked.
+
+---
+
+## CapsLock: your extra key
+
+SuperHotKey keeps CapsLock switched off and turns the key into a second Ctrl-like key. In this guide, **Caps+H** means *hold CapsLock and press H*.
+
+- **Tap** CapsLock on its own and you get **Esc**.
+- **Hold** it with another key for the shortcuts in this guide.
+- **Ctrl+CapsLock** opens the case-change menu ([Working with text](#working-with-text)).
+
+**Arrow keys without moving your hand:** Caps+**H** / **J** / **K** / **L** are ← ↓ ↑ →. They work with Shift (to select text) and Ctrl (to jump by word), e.g. Caps+Shift+H selects to the left.
+
+**Chords** are three keys at once: Caps+A+H means hold CapsLock, hold A, then tap H. Press them in that order. If H goes down before A, you get the H shortcut (a left arrow) instead.
+
+---
+
+## Everyday shortcuts
+
+**The `` ` `` key as a mouse button**
+
+| Do this | You get |
+|---|---|
+| Hold `` ` `` | The left mouse button is held: drag, select text, move windows |
+| Tap `` ` `` | A click |
+| Tap `` ` `` twice quickly | A double-click |
+| Hold **Shift+`` ` ``** | The right mouse button |
+
+The "left" button is always your main button, even if you've swapped the mouse buttons in Windows settings.
+
+Because `` ` `` is now a mouse button, type the characters with **Caps+`` ` ``** (`` ` ``) and **Caps+Shift+`` ` ``** (`~`). Shortcuts in other apps that use it, such as `` Ctrl+` ``, still work.
+
+**Other everyday shortcuts**
+
+| Shortcut | What it does |
+|---|---|
+| Alt+Q | Types ₹ |
+| Win+F5 / Win+F6 | Volume down / up |
+| Win+Shift+F12 | Puts the PC to sleep |
+| Caps+Tab | Next window of the same app (e.g. your other browser window) |
+
+NumLock always stays on, and CapsLock and ScrollLock always stay off, whatever you press.
+
+---
+
+## Working with text
+
+**Change case: Ctrl+CapsLock.** Select some text, press Ctrl+CapsLock, and pick from the menu: UPPERCASE, lowercase, Title Case, Sentence case, Fix Linebreaks, or Reverse. The text is replaced, and your clipboard is left as it was.
+
+**Paste as plain text: Caps+V.** Pastes what you copied without its fonts, colours or links.
+
+**Paste with changes: Caps+Shift+V.** A menu of changes to apply to what you copied. You can tick several:
+
+1. Click the options you want, or press their underlined letter. The menu stays open while you tick.
+2. The top line previews the result.
+3. Click **Paste**, or press **P**.
+
+| Option | What it does |
+|---|---|
+| Trimmed | Removes spaces at the start and end of each line, and empty lines at the very start and end |
+| One line | Joins everything into one line |
+| Remove hard returns | Joins lines broken mid-paragraph (as text copied from a PDF or email often is), but keeps the gaps between paragraphs |
+| Remove blank lines | Deletes empty lines |
+| UPPERCASE, lowercase, Title Case, Sentence case | Changes the case; one at a time |
+| Bullet list, Numbered list | Puts • or 1. 2. 3. before each line; one at a time |
+
+The changes are always applied in the same order: clean-up first, then case, then list. So *Remove hard returns + Remove blank lines + Numbered list* gives one numbered line per paragraph. Your ticks are remembered for next time; **Clear ticks** resets them.
+
+**Google it: Caps+G.** Select text anywhere and press Caps+G to search for it in your browser.
+
+**Copy a colour: Caps+C.** Point at anything on screen and press Caps+C. The colour is copied as `#RRGGBB`, and a small swatch confirms it.
+
+---
+
+## Windows and apps
+
+**Open or switch to an app**
+
+| Shortcut | App |
+|---|---|
+| Win+B | Your web browser |
+| Win+T | Windows Terminal |
+
+Press it once to bring the app to the front, or to start it if it isn't running. Press again to go to its next window. If the app has only one window and it's already in front, a message says so.
+
+These two replace Windows' own Win+B and Win+T. **Win+C** is free for a program of your choice ([Changing your shortcuts](#changing-your-shortcuts)).
+
+**Arranging windows**
+
+| Shortcut | What it does |
+|---|---|
+| Caps+T | Always on top: keeps the window above all others; an amber frame shows it's pinned. Press again to unpin. |
+| Caps+M | Moves the window to the other monitor |
+| Caps+R | Brings back windows that ended up off screen (e.g. after a monitor was off) |
+
+---
+
+## Two monitors
+
+These work on the monitor under the mouse pointer.
+
+| Shortcut | What it does |
+|---|---|
+| Caps+W | A menu of the windows on this monitor; pick one (or press its number) to switch to it |
+| Caps+S | Swaps this window with the front window on the other monitor |
+| Caps+Shift+S | Swaps everything: all windows move to the other monitor |
+| Caps+D | Minimises everything on this monitor. Press again to bring it all back. |
+| Caps+Space | Jumps the pointer to the same spot on the other monitor |
+| Caps+X | Keeps the pointer on this monitor (handy for games or full-screen charts). Press again to free it. |
+| Caps+P | Screenshot of this monitor: copied, and saved to `Pictures\Screenshots` |
+
+Windows keep their relative size and position when moved between monitors, even between a landscape and a portrait one, and maximised windows stay maximised.
+
+---
+
+## Brightness, warmth and the day/night schedule
+
+SuperHotKey can change each monitor's **brightness** (through the monitor's own controls) and **warmth** (a warmer, more orange tint for evenings), separately for each monitor.
+
+**Quick brightness**
+
+| Shortcut | What it does |
+|---|---|
+| Caps+= / Caps+- | Brighter / dimmer, on the monitor under the pointer |
+| Caps+Shift+= / Caps+Shift+- | Both monitors at once |
+
+**The brightness and warmth panel: Caps+B** (also tray > Displays)
+
+For each monitor:
+- A **Brightness** slider (0–100%).
+- A **Warmth** slider, from 6500K (neutral) down to 1200K (very warm). 3400K is a gentle evening tone.
+- **Save as day** and **Save as night**: keep the current slider values as that monitor's day or night setting. The line beside the buttons shows what's saved.
+
+At the bottom, the **Day / night schedule**:
+
+1. Tick **On**.
+2. Set when day starts and when night starts.
+3. Set how many minutes the change should fade over.
+4. Click **Save**.
+
+SuperHotKey then moves each monitor gently between its day and night settings. The line underneath shows where you are now (day, evening fade, night or morning fade).
+
+If you move a slider or press a brightness shortcut, your change stays until the next step of the schedule (for example until night begins), then the schedule takes over again.
+
+**Good to know**
+- **Other screen-tint apps:** quit any other app that tints the screen, and leave Windows' Night light off, while you use warmth here. Otherwise they keep undoing each other. The panel warns you if a known one is running.
+- **Sunrise and sunset:** to follow sunrise and sunset instead of fixed times, write `schedule = sun LATITUDE LONGITUDE` in the `[display]` section of `keys.ini` (e.g. `sun 51.51 -0.13` for London). It's worked out on your PC; no internet needed.
+- **Monitor names:** monitors are called Monitor 1, Monitor 2, … numbered from left to right. If you replace a monitor, the new one in the same place takes over its settings.
+
+---
+
+## Monitor sleep, dimming and the main display
+
+**Put a monitor to sleep: Caps+O.** Puts the monitor the pointer is *not* on to sleep, e.g. while you watch something on the other one.
+
+To wake it, press **Caps+O** again (with the pointer anywhere). Some monitors ignore the normal wake command; for those, SuperHotKey wakes them the way Windows does: **both screens go dark for about 3 seconds**, then come back. If a monitor ever stays dark, press its power button.
+
+**Dim the monitor you're not using: Caps+I.** Darkens every screen except the one with the pointer. Move the pointer across and the dimming follows. Press again to stop. How dark: `dim` in the `[display]` section of `keys.ini` (50% by default).
+
+**Main display, or a monitor off in Windows: tray > Displays.**
+- **Make Monitor 2 the main display** (or back to Monitor 1): the taskbar's clock and most new windows go to the main display.
+- **Turn … off in Windows:** as if you'd unplugged it. Its windows move to the other monitor. **Turn … back on in Windows** brings it back where it was.
+
+After any of these, a box asks **Keep these display settings?** Click **Keep**, or wait 15 seconds (or click **Go back**) to undo it. That way you can't get stuck with a screen you can't see.
+
+---
+
+## Wallpaper slideshow
+
+Each monitor can have its own folder of pictures, e.g. wide landscape pictures for one monitor and tall portrait ones for a monitor turned on its side.
+
+1. Right-click the tray icon > **Wallpaper**.
+2. Click a monitor's line and choose its picture folder.
+3. Choose how often to change, under **Change every** (5 minutes to once a day, or Off).
+4. Press **Caps+Shift+W** (or **Next picture**) for a new picture straight away.
+
+Pictures are shuffled and don't repeat until all of a folder's pictures have been shown. JPG, PNG and BMP files are used. In Windows' own background settings, choose **Picture**, not **Slideshow**, so Windows doesn't change them too.
+
+---
+
+## Eye breaks
+
+Looking at a screen for a long time strains the eyes. Every **20 minutes**, every screen goes dark for **20 seconds**, with a countdown and a reminder to look at something far away. Then everything comes back as it was.
+
+- **A warning first:** 10 seconds before, a small notice at the top of each screen says "Eye break in 10 s". Click **Start now** to rest straight away.
+- **It really happens:** during a break, keys you press don't reach your apps, and Esc or Alt+F4 don't end it.
+- **Skip and Postpone:** with `allow_skip = on`, the break shows a **Skip** button and the notice offers **Postpone 5 min**.
+- **Time away counts as rest:** if you've been away (no keyboard or mouse for 5 minutes, PC locked, or asleep), the count starts over when you're back.
+- **On/off:** tray > **Eye breaks**. The menu also shows when the next break is due. **Take an eye break now** starts one straight away.
+
+Change the timing in the `[eye_breaks]` section of `keys.ini`:
+
+```ini
+[eye_breaks]
+enabled    = on
+every      = 20        ; minutes between breaks
+length     = 20        ; seconds each break lasts
+warn       = 10        ; seconds of warning (0 = none)
+allow_skip = on
+message    = Look at something about 20 feet (6 m) away.
+```
+
+---
+
+## Keep awake
+
+Stops the PC and the screens from going to sleep, e.g. during a long download or while reading.
+
+| Shortcut | What it does |
+|---|---|
+| Caps+A | On or off |
+| Caps+A+H | On for 30 minutes |
+| Caps+A+1 | On for 1 hour |
+| Caps+A+2 | On for 2 hours |
+
+While it's on, the tray icon has an amber dot. With a timer, the tray menu shows when it ends ("Keep awake (until 15:30)"), and it switches itself off then.
+
+---
+
+## Snippets
+
+Type a short trigger and SuperHotKey replaces it with longer text. **;date** becomes today's date (e.g. 21-12-2026).
+
+Add your own in the `[snippets]` section of `keys.ini`:
+
+```ini
+[snippets]
+";date"  = {date:dd-MM-yyyy}
+";mail"  = you@example.com
+";addr"  = 12 Example Road{enter}Example Town
+```
+
+`{enter}` presses Enter. `{date:...}` can show the date and time in any layout, e.g. `{date:dd MMM yyyy}` gives 21 Dec 2026 and `{date:HH:mm}` gives 15:30. Start triggers with `;` so they don't go off while you type normally.
+
+---
+
+## Reference lists
+
+| Shortcut | List |
+|---|---|
+| Caps+F | Fn keys Shortcuts: your keyboard's Fn-key combinations (lighting, Bluetooth, ScrollLock, …) |
+| Caps+/ | Windows' own handy shortcuts |
+
+Both are also in the tray menu. You can add your own lists to `keys.ini`, see [Changing your shortcuts](#changing-your-shortcuts).
+
+---
+
+## Changing your shortcuts
+
+Everything lives in one file, **keys.ini**. Open it from tray > **Open settings (keys.ini)**. It opens in Notepad.
+
+1. Change or add a line, then save.
+2. Right-click the tray icon and choose **Reload settings**.
+3. If a line has a mistake, a message lists it with its line number. All the other lines keep working.
+
+A shortcut line looks like this:
+
+```ini
+Win+N   = run   notepad.exe   ; Notepad
+```
+
+The keys go on the left of `=`, then what to do. Text after ` ;` is what the shortcut list shows. Lines starting with `;` are notes and are ignored.
+
+**Keys you can use:** Ctrl, Shift, Alt, Win and Caps (CapsLock held), joined with `+`, plus a key: letters, numbers, F1–F24, arrows, `Space`, `Enter`, `Esc`, `` ` ``, and so on. The full list is in [README.md](README.md).
+
+**Some useful things a shortcut can do:**
+
+| Write | It does |
+|---|---|
+| `run "C:\path\program.exe"` | Starts a program, file, folder or web address |
+| `app notepad "notepad.exe"` | Brings an app to the front, or starts it |
+| `send Ctrl+Shift+Esc` | Presses a key combination |
+| `type Hello` | Types text |
+| `remap Left` | Acts as another key (here: ←) |
+| `brightness +5` | Brighter by 5% |
+| `eye_break` | Starts an eye break |
+
+**Example: putting Win+C to use.** In `keys.ini`, find the line starting `; Win+C`. Remove the `;`, then fill in the program. For Notepad++ that would be:
+
+```ini
+Win+C = app notepad++ "C:\Program Files\Notepad++\notepad++.exe"   ; Notepad++
+```
+
+The first name is the program's file name without `.exe`, as shown in Task Manager > Details.
+
+**Shortcuts for one app only:** put them under a heading with the app's name, e.g. `[keys: notepad]`. They work only while that app is in front.
+
+**Your own list:** add a `[list: My notes]` section with lines like `Ctrl+K = Insert link`. Then show it with a shortcut such as `Caps+N = show_list My notes`.
+
+---
+
+## Good to know
+
+- **Admin windows:** Windows doesn't let shortcuts reach windows running as administrator (e.g. Task Manager or an admin terminal) while they're in front. That's a Windows safety rule. Your shortcuts work again as soon as another window is in front.
+- **Your clipboard is safe:** the case menu, paste options and Google search borrow the clipboard for a moment and then put your original back. Those temporary contents stay out of Windows' clipboard history (Win+V).
+- **Keyboards without ScrollLock:** many compact keyboards have ScrollLock on an Fn combination (see Caps+F); or simply use **Win+NumLock** to pause.
+
+---
+
+## Something not right?
+
+| Problem | Try this |
+|---|---|
+| No shortcuts work | Is the tray icon grey? Press Win+NumLock to resume. No icon at all? Start `SuperHotKey.exe` again. |
+| Shortcuts don't work in one window | That window is probably running as administrator ([Good to know](#good-to-know)). |
+| A change in keys.ini does nothing | Choose **Reload settings** from the tray menu; check the message for line numbers. |
+| Colours keep jumping back | Another screen-tint app or Windows' Night light is running at the same time; turn one of them off. |
+| A monitor won't wake after Caps+O | Press Caps+O again and wait a few seconds; if it stays dark, use the monitor's power button. |
+| Brightness doesn't change | The monitor's DDC/CI setting may be off in its own on-screen menu; turn it on there. |
+| A window is lost off screen | Press **Caps+R**. |
+| Something else | Look at `SuperHotKey.log` in the SuperHotKey folder. It lists problems and which shortcuts ran (never what you type). |

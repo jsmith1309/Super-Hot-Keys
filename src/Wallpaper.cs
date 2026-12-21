@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace SuperHotKey
 {
     // A wallpaper slideshow with its own picture folder per monitor (e.g. landscape pictures for
-    // the 4K screen, portrait ones for the Monitor 2). Pictures are shuffled and don't repeat until a
+    // a landscape screen, portrait ones for a portrait screen). Pictures are shuffled and don't repeat until a
     // folder has been gone through. UI thread (COM).
     internal static class Wallpaper
     {
@@ -56,8 +56,8 @@ namespace SuperHotKey
                 foreach (Display d in displays)
                 {
                     string folder;
-                    if (!config.WallpaperFolders.TryGetValue(d.Model, out folder) || string.IsNullOrEmpty(folder)) continue;
-                    string picture = Pick(d.Model, Environment.ExpandEnvironmentVariables(folder));
+                    if (!config.WallpaperFolders.TryGetValue(d.Name, out folder) || string.IsNullOrEmpty(folder)) continue;
+                    string picture = Pick(d.Name, Environment.ExpandEnvironmentVariables(folder));
                     if (picture == null) continue;
                     string id = WallpaperId(dw, d);
                     if (id == null) continue;

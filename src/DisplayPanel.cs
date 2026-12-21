@@ -25,16 +25,16 @@ namespace SuperHotKey
                 {
                     MonitorControl.ChangeBrightness(d, value, delegate(int pct)
                     {
-                        if (pct >= 0 && DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(shown.Model, pct);
-                        TrayApp.Notify(pct >= 0 ? string.Format("{0}: brightness {1}%", shown.Label, pct) : shown.Model + " doesn't accept brightness changes");
+                        if (pct >= 0 && DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(shown.Name, pct);
+                        TrayApp.Notify(pct >= 0 ? string.Format("{0}: brightness {1}%", shown.Label, pct) : shown.Name + " doesn't accept brightness changes");
                     });
                 }
                 else
                 {
-                    if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Model, value);
+                    if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Name, value);
                     MonitorControl.SetBrightness(d, value, delegate(bool ok)
                     {
-                        TrayApp.Notify(ok ? string.Format("{0}: brightness {1}%", shown.Label, value) : shown.Model + " doesn't accept brightness changes");
+                        TrayApp.Notify(ok ? string.Format("{0}: brightness {1}%", shown.Label, value) : shown.Name + " doesn't accept brightness changes");
                     });
                 }
             }
@@ -93,7 +93,7 @@ namespace SuperHotKey
             root.WrapContents = false;
             Controls.Add(root);
 
-            if (Process.GetProcessesByName("flux").Length > 0)
+            if (Process.GetProcessesByName("flux").Length > 0) // a common screen-tint app
             {
                 Label warn = new Label();
                 warn.AutoSize = true;
@@ -137,7 +137,7 @@ namespace SuperHotKey
             bValue.AutoSize = true;
             bValue.Anchor = AnchorStyles.Left;
             TrackBar bright = Slider(0, 100, 10);
-            int known = MonitorControl.KnownBrightness(d.Model);
+            int known = MonitorControl.KnownBrightness(d.Name);
             if (known >= 0) { bright.Value = known; bValue.Text = known + "%"; }
             else
             {
@@ -153,7 +153,7 @@ namespace SuperHotKey
             bright.Scroll += delegate
             {
                 bValue.Text = bright.Value + "%";
-                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Model, bright.Value);
+                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Name, bright.Value);
                 MonitorControl.SetBrightness(d, bright.Value, null);
             };
 
@@ -161,13 +161,13 @@ namespace SuperHotKey
             wValue.AutoSize = true;
             wValue.Anchor = AnchorStyles.Left;
             TrackBar warm = Slider(12, 65, 5); // hundreds of kelvin: 1200K .. 6500K
-            warm.Value = Math.Max(12, Math.Min(65, MonitorControl.CurrentWarmth(d.Model) / 100));
+            warm.Value = Math.Max(12, Math.Min(65, MonitorControl.CurrentWarmth(d.Name) / 100));
             wValue.Text = Kelvin(warm.Value * 100);
             warm.Scroll += delegate
             {
                 int k = warm.Value * 100;
                 wValue.Text = Kelvin(k);
-                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualWarmth(d.Model, k);
+                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualWarmth(d.Name, k);
                 MonitorControl.SetWarmth(d, k);
             };
 
@@ -179,7 +179,7 @@ namespace SuperHotKey
             buttons.Controls.Add(Button("Save as day", delegate { SaveProfile(d, "day", bright, warm); }));
             buttons.Controls.Add(Button("Save as night", delegate { SaveProfile(d, "night", bright, warm); }));
             DisplayProfile p;
-            if (config.Profiles.TryGetValue(d.Model, out p))
+            if (config.Profiles.TryGetValue(d.Name, out p))
             {
                 Label current = new Label();
                 current.AutoSize = true;
@@ -257,10 +257,10 @@ namespace SuperHotKey
         {
             saving = true;
             string value = (bright.Enabled ? bright.Value + "% " : "") + (warm.Value * 100) + "K";
-            IniWriter.Set(TrayApp.SettingsPath, "display: " + d.Model, which, value);
+            IniWriter.Set(TrayApp.SettingsPath, "display: " + d.Name, which, value);
             saving = false;
             host.Reload();
-            TrayApp.Notify(string.Format("{0}: {1} setting saved ({2})", d.Model, which, value));
+            TrayApp.Notify(string.Format("{0}: {1} setting saved ({2})", d.Name, which, value));
             Close();
         }
 
