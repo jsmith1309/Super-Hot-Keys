@@ -27,6 +27,7 @@ namespace SuperHotKey.Tests
             Run("display maths", DisplayMathTests);
             Run("keys.ini editing", IniEditing);
             Run("display and wallpaper settings", DisplaySettings);
+            Run("eye breaks", EyeBreakTests);
             Run("text templates", Templates);
             Run("argument splitting", ArgSplitting);
             Run("Windows API declarations", ApiDeclarations);
@@ -186,6 +187,7 @@ namespace SuperHotKey.Tests
             True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+A+H" && (int)b.Data == 30; }), "keys.ini: Caps+A+H = 30 minutes awake");
             True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+Shift+V" && b.Action == "paste_menu"; }), "keys.ini: paste menu");
             Eq(0xF59E0B, c.TopmostBorder, "keys.ini: border colour");
+            True(c.BreakEveryMinutes >= 1 && c.BreakLengthSeconds >= 5 && c.BreakMessage.Length > 0, "keys.ini: eye-break settings read");
         }
 
         private static void Lookup()
@@ -379,6 +381,73 @@ namespace SuperHotKey.Tests
             int[] minus = (int[])k.Bindings[1].Data;
             True(minus[0] == -10 && minus[1] == 1 && minus[2] == 1, "brightness -10 all");
             Eq(50, ((int[])k.Bindings[2].Data)[0], "brightness 50%");
+        }
+
+        private static void EyeBreakTests()
+        {
+            const long M = 60000, S = 1000;
+            EyeBreakSchedule s = new EyeBreakSchedule();
+            Eq(BreakEvent.None, s.Tick(0, 0, false), "off: nothing");
+            s.Enabled = true;                       // 20 min, 20 s, warn 10 s
+            Eq(BreakEvent.None, s.Tick(0, 0, false), "turning on schedules");
+            Eq(BreakState.Waiting, s.State, "waiting");
+            Eq(20 * M, s.NextAt, "first break in 20 minutes");
+            Eq(BreakEvent.None, s.Tick(20 * M - 11 * S, 0, false), "no warning 11 s before");
+            Eq(BreakEvent.ShowWarning, s.Tick(20 * M - 10 * S, 0, false), "warning 10 s before");
+            Eq(BreakEvent.None, s.Tick(20 * M - 5 * S, 0, false), "warning only once");
+            Eq(BreakEvent.StartBreak, s.Tick(20 * M, 0, false), "break starts on time");
+            Eq(20 * M + 20 * S, s.EndsAt, "break lasts 20 s");
+            Eq(BreakEvent.None, s.Tick(20 * M + 10 * S, 400, false), "idle during a break changes nothing");
+            Eq(BreakEvent.EndBreak, s.Tick(20 * M + 20 * S, 0, false), "break ends");
+            Eq(40 * M + 20 * S, s.NextAt, "next break a full interval after the end");
+
+            // Away: 5 minutes without input counts as a rest.
+            Eq(BreakEvent.None, s.Tick(30 * M, 299, false), "4:59 idle is not away");
+            Eq(BreakEvent.None, s.Tick(31 * M, 300, false), "5:00 idle is away");
+            True(s.Away, "away");
+            Eq(BreakEvent.None, s.Tick(45 * M, 900, false), "no break while away, even when due");
+            Eq(BreakEvent.None, s.Tick(46 * M, 2, false), "back");
+            True(!s.Away, "not away any more");
+            Eq(66 * M, s.NextAt, "a full interval from coming back");
+
+            // Locked counts as away; a warning on screen is closed.
+            s.Tick(66 * M - 5 * S, 0, false);
+            Eq(BreakState.Warning, s.State, "warning before locking");
+            Eq(BreakEvent.CloseWarning, s.Tick(66 * M - 4 * S, 0, true), "locking closes the warning");
+            Eq(BreakEvent.None, s.Tick(70 * M, 0, true), "no break while locked");
+            s.Tick(80 * M, 0, false);
+            Eq(100 * M, s.NextAt, "unlocked: full interval");
+
+            // Asleep counts as away.
+            s.Tick(100 * M - 5 * S, 0, false);
+            Eq(BreakEvent.CloseWarning, s.Suspended(), "sleep closes the warning");
+            s.Tick(200 * M, 0, false);
+            Eq(220 * M, s.NextAt, "after sleep: full interval");
+
+            // Postpone and skip.
+            s.Tick(220 * M - 5 * S, 0, false);
+            Eq(BreakEvent.CloseWarning, s.Postpone(220 * M - 5 * S), "postpone closes the warning");
+            Eq(225 * M, s.NextAt, "postponed 5 minutes");
+            Eq(BreakEvent.StartBreak, s.StartNow(221 * M), "start now");
+            Eq(BreakEvent.EndBreak, s.EndNow(221 * M + 3 * S), "skip");
+            Eq(241 * M + 3 * S, s.NextAt, "after a skip: full interval");
+
+            // No warning when warn = 0; turning off clears everything.
+            s.WarnSeconds = 0;
+            Eq(BreakEvent.None, s.Tick(241 * M + 2 * S, 0, false), "no warning with warn = 0");
+            Eq(BreakEvent.StartBreak, s.Tick(241 * M + 3 * S, 0, false), "break without warning");
+            s.EndNow(241 * M + 4 * S);
+            s.Enabled = false;
+            s.Tick(242 * M, 0, false);
+            Eq(BreakState.Off, s.State, "turned off");
+
+            Config c = Config.Parse("[eye_breaks]\nenabled = on\nevery = 25\nlength = 30\nwarn = 0\nallow_skip = on\nmessage = Blink ; and breathe\nevery = 999\n");
+            Eq(1, c.Errors.Count, "every = 999 rejected");
+            True(c.BreaksEnabled && c.BreakAllowSkip, "on, skip allowed");
+            Eq(25, c.BreakEveryMinutes, "every");
+            Eq(30, c.BreakLengthSeconds, "length");
+            Eq(0, c.BreakWarnSeconds, "warn");
+            Eq("Blink ; and breathe", c.BreakMessage, "message keeps ' ;'");
         }
 
         private static void Lists()

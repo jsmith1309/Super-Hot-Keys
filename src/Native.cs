@@ -552,6 +552,17 @@ namespace SuperHotKey
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsExW")]
         public static extern int ChangeDisplaySettingsApply(string lpszDeviceName, IntPtr lpDevMode, IntPtr hwnd, uint dwflags, IntPtr lParam);
 
+        // ---- idle time ----
+        [StructLayout(LayoutKind.Sequential)]
+        public struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
         // ---- icons ----
         [DllImport("user32.dll")]
         public static extern bool DestroyIcon(IntPtr hIcon);

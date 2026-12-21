@@ -27,6 +27,8 @@ namespace SuperHotKey
         private readonly ToolStripMenuItem autostartItem;
         private readonly ToolStripMenuItem displaysMenu = new ToolStripMenuItem("Displays");
         private readonly ToolStripMenuItem wallpaperMenu = new ToolStripMenuItem("Wallpaper");
+        private readonly ToolStripMenuItem breaksItem = new ToolStripMenuItem("Eye breaks");
+        private readonly ToolStripMenuItem breakNowItem = new ToolStripMenuItem("Take an eye break now");
         private readonly DisplayScheduler scheduler = new DisplayScheduler();
         private readonly System.Collections.Generic.List<ToolStripItem> listItems = new System.Collections.Generic.List<ToolStripItem>();
         private readonly Timer lockTimer;
@@ -61,6 +63,15 @@ namespace SuperHotKey
             mainMenu.Items.Add(awakeItem);
             autostartItem = new ToolStripMenuItem("Start with Windows", null, delegate { ToggleAutostart(); });
             mainMenu.Items.Add(autostartItem);
+            breaksItem.Click += delegate { ToggleEyeBreaks(); };
+            breakNowItem.Click += delegate { EyeBreaks.BreakNow(); };
+            mainMenu.Items.Add(breaksItem);
+            mainMenu.Items.Add(breakNowItem);
+            mainMenu.Opening += delegate
+            {
+                breaksItem.Checked = EyeBreaks.Enabled;
+                breaksItem.Text = EyeBreaks.Enabled ? "Eye breaks (" + EyeBreaks.Status() + ")" : "Eye breaks";
+            };
             mainMenu.Items.Add(displaysMenu);
             mainMenu.Items.Add(wallpaperMenu);
             displaysMenu.DropDownItems.Add("(loading)");
@@ -182,6 +193,14 @@ namespace SuperHotKey
                 Log.Write("Changing Start with Windows failed: " + e);
                 ShowError("Could not change Start with Windows:\r\n\r\n" + e.Message + "\r\n\r\nThe shortcut lives in:\r\n" + Autostart.ShortcutPath);
             }
+        }
+
+        public void ToggleEyeBreaks()
+        {
+            bool on = !EyeBreaks.Enabled;
+            IniWriter.Set(SettingsPath, "eye_breaks", "enabled", on ? "on" : "off");
+            LoadSettings(true);
+            Notify(on ? "Eye breaks: on (" + EyeBreaks.Status() + ")" : "Eye breaks: off");
         }
 
         public Config Settings
@@ -373,6 +392,7 @@ namespace SuperHotKey
             DimOverlay.SetPercent(c.DimPercent);
             scheduler.Apply(c);
             Wallpaper.Apply(c);
+            EyeBreaks.Apply(c);
             RebuildList();
             ResetLockGuard();
             EnforceLocks();
@@ -450,10 +470,13 @@ namespace SuperHotKey
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
             if (e.Mode == PowerModes.Resume) Ui(delegate { ResetLockGuard(); EnforceLocks(); });
+            if (e.Mode == PowerModes.Suspend) Ui(EyeBreaks.Suspending);
         }
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
         {
+            if (e.Reason == SessionSwitchReason.SessionLock) Ui(delegate { EyeBreaks.SessionLocked(true); });
+            if (e.Reason == SessionSwitchReason.SessionUnlock) Ui(delegate { EyeBreaks.SessionLocked(false); });
             if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect
                 || e.Reason == SessionSwitchReason.RemoteConnect)
                 Ui(delegate { ResetLockGuard(); EnforceLocks(); });
@@ -652,6 +675,7 @@ namespace SuperHotKey
         {
             scheduler.Stop();
             DimOverlay.Stop();
+            EyeBreaks.Stop();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             lockTimer.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;

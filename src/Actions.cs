@@ -20,6 +20,7 @@ namespace SuperHotKey
         void ShowPopup(ContextMenuStrip menu); // UI thread only: show a menu at the mouse pointer
         void ShowInfoList(string name);       // UI thread only: show a [list: NAME] section at the mouse pointer
         Config Settings { get; }              // the settings in use
+        void ToggleEyeBreaks();               // UI thread only
     }
 
     internal sealed class ActionDef
@@ -355,6 +356,20 @@ namespace SuperHotKey
                 if (p == Phase.Down) h.Ui(delegate { Wallpaper.Next(true); });
             });
             d.Validate = NoArgs;
+
+            d = Register("eye_break", "eye_break [now|toggle]  (take an eye break now, or turn eye breaks on/off)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                bool toggle = (bool)b.Data;
+                h.Ui(delegate { if (toggle) h.ToggleEyeBreaks(); else EyeBreaks.BreakNow(); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                string a = b.Args.ToLowerInvariant();
+                if (a.Length == 0 || a == "now") { b.Data = false; return null; }
+                if (a == "toggle") { b.Data = true; return null; }
+                return "expected now or toggle";
+            };
 
             d = Register("lock_pointer", "lock_pointer  (keep the pointer on its monitor; again to free it)", delegate(IHost h, Binding b, Phase p)
             {

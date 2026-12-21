@@ -79,6 +79,14 @@ namespace SuperHotKey
         public int BrightnessStep = 10;
         public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
 
+        // [eye_breaks]
+        public bool BreaksEnabled;
+        public int BreakEveryMinutes = 20;
+        public int BreakLengthSeconds = 20;
+        public int BreakWarnSeconds = 10;
+        public bool BreakAllowSkip;
+        public string BreakMessage = "Look at something about 20 feet (6 m) away.";
+
         // [wallpaper]
         public int WallpaperMinutes;   // 0 = no slideshow
         public readonly Dictionary<string, string> WallpaperFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -149,9 +157,9 @@ namespace SuperHotKey
                         else if (c.FindList(currentList.Name) != null) { c.Error(lineNo, string.Format("there is already a list called '{0}'", currentList.Name)); section = "skip"; }
                         else c.Lists.Add(currentList);
                     }
-                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper")
+                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks")
                     {
-                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: MODEL] or [wallpaper])", raw));
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: MODEL], [wallpaper] or [eye_breaks])", raw));
                         section = "skip";
                     }
                     continue;
@@ -164,6 +172,7 @@ namespace SuperHotKey
                 else if (section == "display") c.ParseDisplay(lineNo, line);
                 else if (section == "display:") c.ParseProfile(lineNo, line, currentProfile);
                 else if (section == "wallpaper") c.ParseWallpaper(lineNo, line);
+                else if (section == "eye_breaks") c.ParseBreaks(lineNo, line);
                 else if (section == "skip") { }
                 else c.Error(lineNo, "line is outside a [section]");
             }
@@ -265,6 +274,49 @@ namespace SuperHotKey
             }
             if (day) { if (brightness >= 0) p.DayBrightness = brightness; if (temp > 0) p.DayTemp = temp; }
             else { if (brightness >= 0) p.NightBrightness = brightness; if (temp > 0) p.NightTemp = temp; }
+        }
+
+        private void ParseBreaks(int lineNo, string line)
+        {
+            int eq = line.IndexOf('=');
+            if (eq <= 0) { Error(lineNo, "expected name = value"); return; }
+            string name = line.Substring(0, eq).Trim().ToLowerInvariant();
+            string rest = line.Substring(eq + 1);
+            if (name == "message")
+            {
+                // The whole rest of the line: a message may contain " ;".
+                string m = rest.Trim();
+                if (m.Length == 0) { Error(lineNo, "missing message"); return; }
+                BreakMessage = m.Length > 200 ? m.Substring(0, 200) : m;
+                return;
+            }
+            string value, comment;
+            SplitComment(rest, out value, out comment);
+            int n;
+            switch (name)
+            {
+                case "enabled":
+                case "allow_skip":
+                    bool on;
+                    if (value.Equals("on", StringComparison.OrdinalIgnoreCase)) on = true;
+                    else if (value.Equals("off", StringComparison.OrdinalIgnoreCase)) on = false;
+                    else { Error(lineNo, name + " should be on or off"); return; }
+                    if (name == "enabled") BreaksEnabled = on; else BreakAllowSkip = on;
+                    return;
+                case "every":
+                    if (int.TryParse(value, out n) && n >= 1 && n <= 240) BreakEveryMinutes = n;
+                    else Error(lineNo, "every must be 1 to 240 minutes");
+                    return;
+                case "length":
+                    if (int.TryParse(value, out n) && n >= 5 && n <= 600) BreakLengthSeconds = n;
+                    else Error(lineNo, "length must be 5 to 600 seconds");
+                    return;
+                case "warn":
+                    if (int.TryParse(value, out n) && n >= 0 && n <= 120) BreakWarnSeconds = n;
+                    else Error(lineNo, "warn must be 0 to 120 seconds");
+                    return;
+            }
+            Error(lineNo, string.Format("unknown eye-break setting '{0}'", name));
         }
 
         private void ParseWallpaper(int lineNo, string line)

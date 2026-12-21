@@ -151,6 +151,25 @@ Monitor 1      = D:\Pictures\Wide
 Monitor 2 = D:\Pictures\Tall
 ```
 
+### Eye breaks
+
+Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance (moved here from Desktop Clock, with the same settings).
+
+- A notice at the top of each screen warns 10 seconds before, with **Start now**.
+- Time away counts as rest: 5 minutes without input, a locked PC or sleep start the count over when you're back.
+- During a break, keys you press don't reach your apps; Esc and Alt+F4 don't end it. With `allow_skip = on` you get a **Skip** button and **Postpone 5 min** on the notice.
+- Tray menu: **Eye breaks** (on/off, shows when the next one is due) and **Take an eye break now**. The action `eye_break` (or `eye_break toggle`) can be put on any shortcut.
+
+```ini
+[eye_breaks]
+enabled    = on
+every      = 20        ; minutes between breaks
+length     = 20        ; seconds each break lasts
+warn       = 10        ; seconds of warning (0 = none)
+allow_skip = off
+message    = Look at something about 20 feet (6 m) away.
+```
+
 ### Settings
 
 ```ini
@@ -218,6 +237,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+I` dims the screen without the pointer, follows it across, and stops on the second press.
 - [ ] Tray > *Wallpaper*: choose a folder per monitor; each monitor gets its own picture; `CapsLock+Shift+W` changes them.
 - [ ] Tray > *Displays* > *Make Monitor 2 the main display*: the countdown appears; *Go back* (or waiting 15 s) restores the 4K as main.
+- [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.
 - [ ] Left-click on the tray icon lists every shortcut. Edit `keys.ini` (add a line with a mistake), choose Reload: the mistake is reported with its line number and the rest works.

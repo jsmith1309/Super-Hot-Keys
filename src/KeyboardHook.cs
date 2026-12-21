@@ -136,6 +136,10 @@ namespace SuperHotKey
                 return false; // modifiers always pass through
             }
 
+            // During an eye break nothing typed reaches other apps. Key releases still go through
+            // (and still end held shortcuts, such as the ` mouse button).
+            if (!up && EyeBreaks.Blocking) return true;
+
             if (up) return HandleUp(m, vk, k);
 
             if (repeat)
