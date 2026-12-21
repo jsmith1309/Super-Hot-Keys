@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -24,6 +25,9 @@ namespace SuperHotKey
         private readonly ToolStripMenuItem pauseItem;
         private readonly ToolStripMenuItem awakeItem;
         private readonly ToolStripMenuItem autostartItem;
+        private readonly ToolStripMenuItem displaysMenu = new ToolStripMenuItem("Displays");
+        private readonly ToolStripMenuItem wallpaperMenu = new ToolStripMenuItem("Wallpaper");
+        private readonly DisplayScheduler scheduler = new DisplayScheduler();
         private readonly System.Collections.Generic.List<ToolStripItem> listItems = new System.Collections.Generic.List<ToolStripItem>();
         private readonly Timer lockTimer;
         private OsdForm osd;
@@ -57,6 +61,12 @@ namespace SuperHotKey
             mainMenu.Items.Add(awakeItem);
             autostartItem = new ToolStripMenuItem("Start with Windows", null, delegate { ToggleAutostart(); });
             mainMenu.Items.Add(autostartItem);
+            mainMenu.Items.Add(displaysMenu);
+            mainMenu.Items.Add(wallpaperMenu);
+            displaysMenu.DropDownItems.Add("(loading)");
+            wallpaperMenu.DropDownItems.Add("(loading)");
+            displaysMenu.DropDownOpening += delegate { BuildDisplaysMenu(); };
+            wallpaperMenu.DropDownOpening += delegate { BuildWallpaperMenu(); };
             // Read the Startup folder each time, in case the shortcut was added or removed by hand.
             mainMenu.Opening += delegate { autostartItem.Checked = Autostart.IsEnabled; };
             mainMenu.Items.Add(new ToolStripSeparator());
@@ -87,6 +97,7 @@ namespace SuperHotKey
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             SystemEvents.SessionSwitch += OnSessionSwitch;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         }
 
         // ---- IHost ----
@@ -171,6 +182,101 @@ namespace SuperHotKey
                 Log.Write("Changing Start with Windows failed: " + e);
                 ShowError("Could not change Start with Windows:\r\n\r\n" + e.Message + "\r\n\r\nThe shortcut lives in:\r\n" + Autostart.ShortcutPath);
             }
+        }
+
+        public Config Settings
+        {
+            get { return map != null ? map.Config : new Config(); }
+        }
+
+        // Runs work on the UI thread from any thread (e.g. when a monitor command finishes).
+        public static void RunOnUi(Action work)
+        {
+            if (instance != null) instance.Ui(work);
+        }
+
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            // Monitors were added, removed or rearranged: old monitor handles are invalid.
+            MonitorControl.Forget();
+            Ui(delegate { scheduler.Apply(Settings); });
+        }
+
+        private void BuildDisplaysMenu()
+        {
+            displaysMenu.DropDownItems.Clear();
+            displaysMenu.DropDownItems.Add("Brightness and warmth\u2026  (Caps+B)", null, delegate { DisplayPanel.Show(this, Settings); });
+            ToolStripMenuItem dim = new ToolStripMenuItem("Dim the other monitor  (Caps+I)", null, delegate { DimOverlay.Toggle(); });
+            dim.Checked = DimOverlay.On;
+            displaysMenu.DropDownItems.Add(dim);
+            displaysMenu.DropDownItems.Add("Other monitor to sleep / wake  (Caps+O)", null, delegate { DisplayActions.TogglePowerOther(); });
+            List<KeyValuePair<string, Action>> choices = DisplayLayout.Choices();
+            if (choices.Count > 0) displaysMenu.DropDownItems.Add(new ToolStripSeparator());
+            foreach (KeyValuePair<string, Action> c in choices)
+            {
+                Action act = c.Value;
+                displaysMenu.DropDownItems.Add(c.Key + "\u2026", null, delegate { act(); });
+            }
+        }
+
+        private void BuildWallpaperMenu()
+        {
+            wallpaperMenu.DropDownItems.Clear();
+            Config c = Settings;
+            wallpaperMenu.DropDownItems.Add("Next picture  (Caps+Shift+W)", null, delegate { Wallpaper.Next(true); });
+            wallpaperMenu.DropDownItems.Add(new ToolStripSeparator());
+            List<Display> displays;
+            using (new DpiScope()) displays = Displays.All();
+            foreach (Display d in displays)
+            {
+                string folder;
+                c.WallpaperFolders.TryGetValue(d.Model, out folder);
+                string model = d.Model;
+                string label = string.Format("{0}: {1}", d.Label, string.IsNullOrEmpty(folder) ? "choose a folder\u2026" : Shorten(folder) + "\u2026");
+                string current = folder;
+                wallpaperMenu.DropDownItems.Add(label.Replace("&", "&&"), null, delegate { ChooseWallpaperFolder(model, current); });
+            }
+            wallpaperMenu.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripMenuItem every = new ToolStripMenuItem("Change every");
+            int[] minutes = { 0, 5, 15, 30, 60, 180, 1440 };
+            string[] names = { "Off", "5 minutes", "15 minutes", "30 minutes", "1 hour", "3 hours", "Day" };
+            for (int i = 0; i < minutes.Length; i++)
+            {
+                int m = minutes[i];
+                ToolStripMenuItem item = new ToolStripMenuItem(names[i], null, delegate
+                {
+                    IniWriter.Set(SettingsPath, "wallpaper", "every", m.ToString());
+                    LoadSettings(true);
+                    Notify(m == 0 ? "Wallpaper slideshow: off" : "Wallpaper changes every " + names[Array.IndexOf(minutes, m)].ToLowerInvariant());
+                });
+                item.Checked = c.WallpaperMinutes == m;
+                every.DropDownItems.Add(item);
+            }
+            wallpaperMenu.DropDownItems.Add(every);
+            wallpaperMenu.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripMenuItem note = new ToolStripMenuItem("Tip: set Windows' own Background to \"Picture\", not \"Slideshow\"");
+            note.Enabled = false;
+            wallpaperMenu.DropDownItems.Add(note);
+        }
+
+        private void ChooseWallpaperFolder(string model, string current)
+        {
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "Wallpaper pictures for " + model;
+                if (!string.IsNullOrEmpty(current) && System.IO.Directory.Exists(current)) dlg.SelectedPath = current;
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                IniWriter.Set(SettingsPath, "wallpaper", model, dlg.SelectedPath);
+                // A folder without an interval yet: start with 30 minutes.
+                if (Settings.WallpaperMinutes == 0) IniWriter.Set(SettingsPath, "wallpaper", "every", "30");
+                LoadSettings(true);
+                Wallpaper.Next(true);
+            }
+        }
+
+        private static string Shorten(string path)
+        {
+            return path.Length <= 45 ? path : path.Substring(0, 18) + "\u2026" + path.Substring(path.Length - 24);
         }
 
         public void ShowInfoList(string name)
@@ -264,6 +370,9 @@ namespace SuperHotKey
             map = new KeyMap(c);
             hook.Map = map;
             WindowTools.ApplyBorderSetting(c.TopmostBorder);
+            DimOverlay.SetPercent(c.DimPercent);
+            scheduler.Apply(c);
+            Wallpaper.Apply(c);
             RebuildList();
             ResetLockGuard();
             EnforceLocks();
@@ -541,6 +650,9 @@ namespace SuperHotKey
 
         private void Quit()
         {
+            scheduler.Stop();
+            DimOverlay.Stop();
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             lockTimer.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             SystemEvents.SessionSwitch -= OnSessionSwitch;

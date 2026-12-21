@@ -24,6 +24,9 @@ namespace SuperHotKey.Tests
             Run("chords", Chords);
             Run("app-only shortcuts", AppKeys);
             Run("paste formats", PasteFormats);
+            Run("display maths", DisplayMathTests);
+            Run("keys.ini editing", IniEditing);
+            Run("display and wallpaper settings", DisplaySettings);
             Run("text templates", Templates);
             Run("argument splitting", ArgSplitting);
             Run("Windows API declarations", ApiDeclarations);
@@ -285,6 +288,99 @@ namespace SuperHotKey.Tests
             Eq("rgb(37, 99, 235)", ColorPicker.Format(0x25, 0x63, 0xEB, "rgb"), "colour as rgb");
         }
 
+        private static void DisplayMathTests()
+        {
+            double[] neutral = DisplayMath.Multipliers(6500);
+            True(Math.Abs(neutral[0] - 1) < 1e-9 && Math.Abs(neutral[1] - 1) < 1e-9 && Math.Abs(neutral[2] - 1) < 1e-9, "6500K is neutral");
+            double[] warm = DisplayMath.Multipliers(3400);
+            True(warm[0] == 1 && warm[1] < 1 && warm[2] < warm[1], "3400K: full red, less green, even less blue");
+            ushort[] ramp = DisplayMath.Ramp(6500);
+            True(ramp[0] == 0 && ramp[255] == 65535 && ramp[256 + 128] == 128 * 257 && ramp[512 + 255] == 65535, "6500K ramp is the identity");
+
+            int seg;
+            // day from 07:00, night from 21:00, 30-minute fades
+            Eq(0.0, DisplayMath.NightFactor(12 * 60, 420, 1260, 30, out seg), "noon is day");
+            Eq(0, seg, "noon segment");
+            Eq(0.5, DisplayMath.NightFactor(21 * 60 + 15, 420, 1260, 30, out seg), "21:15 is half way into the evening fade");
+            Eq(1, seg, "evening segment");
+            Eq(1.0, DisplayMath.NightFactor(2 * 60, 420, 1260, 30, out seg), "02:00 is night");
+            Eq(2, seg, "night segment");
+            Eq(0.5, DisplayMath.NightFactor(6 * 60 + 45, 420, 1260, 30, out seg), "06:45 is half way through the morning fade");
+            Eq(3, seg, "morning segment");
+            Eq(0.0, DisplayMath.NightFactor(7 * 60, 420, 1260, 30, out seg), "07:00 is day");
+            Eq(1.0, DisplayMath.NightFactor(23 * 60, 420, 1260, 0, out seg), "no fade: 23:00 is night");
+
+            int rise, set;
+            True(DisplayMath.SunTimes(new DateTime(2026, 12, 21), 51.5074, -0.1278, 0, out rise, out set), "London has a sunrise");
+            True(Math.Abs(rise - (8 * 60 + 4)) <= 10, "London sunrise ~08:04 on 21 Dec, got " + rise / 60 + ":" + rise % 60);
+            True(Math.Abs(set - (15 * 60 + 53)) <= 10, "London sunset ~15:53 on 21 Dec, got " + set / 60 + ":" + set % 60);
+            True(!DisplayMath.SunTimes(new DateTime(2026, 12, 21), 80, 0, 0, out rise, out set), "no sunrise near the North Pole in December");
+            Eq(55, DisplayMath.Lerp(70, 40, 0.5), "lerp");
+            List<int> offOnly = MonitorControl.VcpValues("(prot(monitor)type(LCD)model(Monitor 2)vcp(02 04 D6(01 05) DF)mswhql(1))", "D6");
+            True(offOnly != null && offOnly.Count == 2 && offOnly[0] == 1 && offOnly[1] == 5, "Monitor 2 lists power modes 01 05");
+            List<int> standby = MonitorControl.VcpValues("vcp(10 12 D6(01 04 05) DF E0(00 01))", "d6");
+            True(standby != null && standby.Contains(4), "Monitor 1 lists standby (04)");
+            True(MonitorControl.VcpValues("vcp(10 12)", "D6") == null, "no D6 listed");
+
+            byte[] edid = new byte[128];
+            int o = 72; edid[o + 3] = 0xFC;
+            byte[] name = System.Text.Encoding.ASCII.GetBytes("Monitor 1\n     ");
+            Array.Copy(name, 0, edid, o + 5, name.Length);
+            Eq("Monitor 1", Displays.EdidName(edid), "EDID model name");
+            Eq(null, Displays.EdidName(new byte[10]), "short EDID");
+        }
+
+        private static void IniEditing()
+        {
+            string ini = "; top\r\n[settings]\r\nnumlock = on\r\n\r\n[Wallpaper]\r\nevery = 30   ; minutes\r\nMonitor 1 = C:\\Old\r\n\r\n[keys]\r\nWin+B = app chrome x\r\n";
+            string a = IniWriter.Update(ini, "wallpaper", "every", "60");
+            True(a.Contains("every = 60   ; minutes"), "value replaced, comment kept");
+            string b = IniWriter.Update(a, "wallpaper", "Monitor 2", "D:\\Portrait");
+            True(b.Contains("Monitor 1 = C:\\Old\r\nMonitor 2 = D:\\Portrait\r\n\r\n[keys]"), "new line added at the end of its section, before the blank line");
+            string c = IniWriter.Update(b, "display: Monitor 1", "day", "70% 6500K");
+            True(c.EndsWith("Win+B = app chrome x\r\n\r\n[display: Monitor 1]\r\nday = 70% 6500K\r\n"), "missing section added at the end");
+            string d = IniWriter.Update(c, "Display:Monitor 1", "DAY", "60% 6000K");
+            True(d.Contains("DAY = 60% 6000K") || d.Contains("day = 60% 6000K"), "section and name matched ignoring case and spaces");
+            True(!d.Contains("70% 6500K"), "old value gone");
+            Eq(Config.Parse(d).Errors.Count, 0, "edited file still parses");
+        }
+
+        private static void DisplaySettings()
+        {
+            Config c = Config.Parse(
+                "[display]\nschedule = 07:00 21:30\nfade_minutes = 45\ndim = 60%\nbrightness_step = 5\n" +
+                "[display: Monitor 1]\nday = 70% 6500K\nnight = 3400K 40%\n" +
+                "[display: Monitor 2]\nnight = 30%\nday = 9000K\n" +
+                "[wallpaper]\nevery = 30\nMonitor 1 = D:\\Pictures\\Wide\nMonitor 2 = \"D:\\Pictures\\Tall\"\n" +
+                "[display]\nschedule = sun 51.51 -0.13\n");
+            Eq(1, c.Errors.Count, "9000K rejected");
+            Eq(ScheduleMode.Sun, c.Schedule, "later schedule line wins (sun)");
+            Eq(51.51, c.Latitude, "latitude");
+            Eq(45, c.FadeMinutes, "fade");
+            Eq(60, c.DimPercent, "dim");
+            Eq(5, c.BrightnessStep, "step");
+            DisplayProfile p = c.Profiles["monitor 1"];
+            Eq(70, p.DayBrightness, "day brightness");
+            Eq(40, p.NightBrightness, "night brightness (order doesn't matter)");
+            Eq(3400, p.NightTemp, "night warmth");
+            Eq(30, c.Profiles["Monitor 2"].NightBrightness, "model with a space");
+            Eq(30, c.WallpaperMinutes, "wallpaper interval");
+            Eq("D:\\Pictures\\Tall", c.WallpaperFolders["monitor 2"], "wallpaper folder, quotes removed");
+
+            Config t = Config.Parse("[display]\nschedule = 06:30 22:00\n");
+            Eq(ScheduleMode.Times, t.Schedule, "times schedule");
+            Eq(390, t.DayStart, "day start");
+            Eq(1320, t.NightStart, "night start");
+
+            Config k = Config.Parse("[keys]\nCaps+= = brightness +\nCaps+- = brightness -10 all\nCaps+0 = brightness 50%\nCaps+9 = brightness up\n");
+            Eq(1, k.Errors.Count, "bad brightness argument rejected");
+            int[] plus = (int[])k.Bindings[0].Data;
+            True(plus[0] == 0 && plus[1] == 1 && plus[3] == 1, "brightness + uses the step");
+            int[] minus = (int[])k.Bindings[1].Data;
+            True(minus[0] == -10 && minus[1] == 1 && minus[2] == 1, "brightness -10 all");
+            Eq(50, ((int[])k.Bindings[2].Data)[0], "brightness 50%");
+        }
+
         private static void Lists()
         {
             Config c = Config.Parse(
@@ -347,6 +443,38 @@ namespace SuperHotKey.Tests
                 if (!text) continue;
                 System.Runtime.InteropServices.DllImportAttribute d = (System.Runtime.InteropServices.DllImportAttribute)attrs[0];
                 Eq(System.Runtime.InteropServices.CharSet.Unicode, d.CharSet, m.Name + " passes text, so must be CharSet.Unicode");
+            }
+
+            // Structs passed to Windows that hold text must be Unicode too.
+            foreach (MethodInfo m in typeof(Native).GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (m.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).Length == 0) continue;
+                foreach (ParameterInfo p in m.GetParameters())
+                {
+                    Type t = p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType;
+                    if (t.IsArray) t = t.GetElementType();
+                    if (!t.IsValueType || t.IsPrimitive || t.IsEnum) continue;
+                    bool hasText = false;
+                    foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    {
+                        if (f.FieldType == typeof(string)) hasText = true;
+                    }
+                    if (hasText) Eq(System.Runtime.InteropServices.CharSet.Unicode, t.StructLayoutAttribute.CharSet, m.Name + ": struct " + t.Name + " holds text, so must be CharSet.Unicode");
+                }
+            }
+
+            // Sizes Windows expects (64-bit).
+            if (IntPtr.Size == 8)
+            {
+                Eq(40, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.INPUT)), "INPUT size");
+                Eq(48, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MSG)), "MSG size");
+                Eq(220, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.DEVMODE)), "DEVMODE size");
+                Eq(840, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.DISPLAY_DEVICE)), "DISPLAY_DEVICE size");
+                Eq(264, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.PHYSICAL_MONITOR)), "PHYSICAL_MONITOR size");
+                Eq(104, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MONITORINFOEX)), "MONITORINFOEX size");
+                Eq(40, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MONITORINFO)), "MONITORINFO size");
+                Eq(44, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT)), "WINDOWPLACEMENT size");
+                Eq(24, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.KBDLLHOOKSTRUCT)), "KBDLLHOOKSTRUCT size");
             }
 
             // ToUnicodeEx gives the character for a key ('a' for the A key, no Shift).

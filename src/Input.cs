@@ -162,6 +162,22 @@ namespace SuperHotKey
         // physical buttons, so when "Swap primary and secondary buttons" is on in Windows'
         // mouse settings, the physical button is the other one. Checked on every click, so a
         // change of the setting takes effect at once.
+        // Moves the pointer one pixel and back: counts as user input (wakes the displays).
+        public static void NudgeMouse()
+        {
+            List<Native.INPUT> list = new List<Native.INPUT>();
+            foreach (int dx in new int[] { 1, -1 })
+            {
+                Native.INPUT i = new Native.INPUT();
+                i.type = Native.INPUT_MOUSE;
+                i.u.mi.dx = dx;
+                i.u.mi.dwFlags = 0x0001; // MOUSEEVENTF_MOVE (relative)
+                i.u.mi.dwExtraInfo = Tag;
+                list.Add(i);
+            }
+            Send(list);
+        }
+
         public static void MouseButton(bool right, bool down)
         {
             if (Native.GetSystemMetrics(Native.SM_SWAPBUTTON) != 0) right = !right;

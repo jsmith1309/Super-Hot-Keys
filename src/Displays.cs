@@ -30,6 +30,11 @@ namespace SuperHotKey
         public Native.RECT Work;     // without the taskbar
         public bool Primary;
         public int Number;           // 1, 2, ... from left to right
+        public string DeviceName;    // \\.\DISPLAY1: what Windows calls the output
+        public string DevicePath;    // \\?\DISPLAY#ABC0000#...: the monitor itself
+        public string Model;         // "Monitor 1", from the monitor's EDID; settings are kept under this name
+
+        public string Label { get { return string.Format("Monitor {0} \u00B7 {1}", Number, Model); } }
 
         public int Width { get { return Bounds.Right - Bounds.Left; } }
         public int Height { get { return Bounds.Bottom - Bounds.Top; } }
@@ -43,15 +48,17 @@ namespace SuperHotKey
             List<Display> list = new List<Display>();
             Native.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, delegate(IntPtr hMon, IntPtr hdc, ref Native.RECT r, IntPtr data)
             {
-                Native.MONITORINFO mi = new Native.MONITORINFO();
-                mi.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MONITORINFO));
-                if (Native.GetMonitorInfo(hMon, ref mi))
+                Native.MONITORINFOEX mi = new Native.MONITORINFOEX();
+                mi.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MONITORINFOEX));
+                if (Native.GetMonitorInfoEx(hMon, ref mi))
                 {
                     Display m = new Display();
                     m.Handle = hMon;
                     m.Bounds = mi.rcMonitor;
                     m.Work = mi.rcWork;
                     m.Primary = (mi.dwFlags & 1) != 0;
+                    m.DeviceName = mi.szDevice;
+                    Identify(m);
                     list.Add(m);
                 }
                 return true;
@@ -63,6 +70,69 @@ namespace SuperHotKey
             });
             for (int i = 0; i < list.Count; i++) list[i].Number = i + 1;
             return list;
+        }
+
+        private static readonly Dictionary<string, string> modelCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // Fills in DevicePath and Model. The model name comes from the EDID data the monitor
+        // gives Windows (kept in the registry, readable without admin rights).
+        private static void Identify(Display m)
+        {
+            Native.DISPLAY_DEVICE dd = new Native.DISPLAY_DEVICE();
+            dd.cb = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.DISPLAY_DEVICE));
+            if (Native.EnumDisplayDevices(m.DeviceName, 0, ref dd, Native.EDD_GET_DEVICE_INTERFACE_NAME))
+                m.DevicePath = dd.DeviceID;
+            m.Model = ModelOf(m.DevicePath);
+            if (string.IsNullOrEmpty(m.Model)) m.Model = m.DeviceName.Replace("\\\\.\\", "");
+        }
+
+        public static string ModelOf(string devicePath)
+        {
+            if (string.IsNullOrEmpty(devicePath)) return null;
+            string model;
+            lock (modelCache)
+            {
+                if (modelCache.TryGetValue(devicePath, out model)) return model;
+            }
+            model = null;
+            // \\?\DISPLAY#ABC0000#5&2a1bd8c&0&UID4353#{guid}
+            string[] parts = devicePath.Split('#');
+            if (parts.Length >= 3)
+            {
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                        @"SYSTEM\CurrentControlSet\Enum\DISPLAY\" + parts[1] + @"\" + parts[2] + @"\Device Parameters"))
+                    {
+                        byte[] edid = k == null ? null : k.GetValue("EDID") as byte[];
+                        model = EdidName(edid) ?? parts[1];
+                    }
+                }
+                catch (Exception)
+                {
+                    model = parts[1];
+                }
+            }
+            lock (modelCache) modelCache[devicePath] = model;
+            return model;
+        }
+
+        // The "monitor name" descriptor (tag 0xFC) of an EDID block, or null.
+        public static string EdidName(byte[] edid)
+        {
+            if (edid == null || edid.Length < 128) return null;
+            for (int o = 54; o <= 108; o += 18)
+            {
+                if (edid[o] == 0 && edid[o + 1] == 0 && edid[o + 3] == 0xFC)
+                {
+                    string s = Encoding.ASCII.GetString(edid, o + 5, 13);
+                    int nl = s.IndexOf('\n');
+                    if (nl >= 0) s = s.Substring(0, nl);
+                    s = s.Trim();
+                    return s.Length > 0 ? s : null;
+                }
+            }
+            return null;
         }
 
         public static Display Find(List<Display> all, IntPtr handle)

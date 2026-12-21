@@ -38,6 +38,11 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+Space` | Move the pointer to the other monitor |
 | `CapsLock+X` | Keep the pointer on this monitor (again: free it) |
 | `CapsLock+P` | Screenshot of the monitor under the pointer: copied, and saved to Pictures\Screenshots |
+| `CapsLock+=` / `CapsLock+-` | Brightness up / down on the monitor under the pointer (`Shift` too: both monitors) |
+| `CapsLock+B` | Brightness and warmth panel: sliders per monitor, "Save as day / night", and the day/night schedule |
+| `CapsLock+O` | Put the monitor the pointer isn't on to sleep. If a monitor is asleep, Caps+O wakes it instead (wherever the pointer is); if it ignores the wake command, both screens go dark for ~3 s while Windows wakes it |
+| `CapsLock+I` | Dim the monitor you're not using (follows the pointer); again to stop |
+| `CapsLock+Shift+W` | New wallpaper on each monitor that has a wallpaper folder |
 | `CapsLock+F` | Show the keyboard's Fn key shortcuts at the mouse pointer (also in the tray's right-click menu) |
 | `Win+B` | Chrome: bring it to the front (press again for its next window), or start it. If it's already in front with one window, a message says so |
 | `Win+T` | Windows Terminal, the same way |
@@ -120,6 +125,32 @@ Fn + I        = ScrollLock
 Fn + Delete   = Insert
 ```
 
+### Monitors: brightness, warmth, wallpaper
+
+- **Brightness** uses DDC/CI, the monitor's own control channel (both the Monitor 1 and the Monitor 2 support it). Changes take about a tenth of a second per monitor.
+- **Warmth** works like other screen-tint apps: SuperHotKey tints each monitor's colours (6500K = neutral, 3400K = warm evening light, 1900K = candle). **Quit other screen-tint apps** (and leave Windows' Night light off) while using it, or they'll undo each other.
+- **Day/night schedule:** each monitor gets a `[display: MODEL]` section with `day = 65% 6500K` and `night = 45% 3400K`; SuperHotKey fades between them (`fade_minutes`). Easiest: press Caps+B, set the sliders, click *Save as day* or *Save as night*, and tick the schedule *On* with your times. Or `schedule = sun LATITUDE LONGITUDE` in `[display]` to follow sunrise and sunset (worked out on the PC; no internet). A manual change (hotkey or slider) stays until the next part of the schedule (day, evening fade, night, morning fade).
+- **New monitor:** settings are kept by model name, so a replacement shows up under its own name in Caps+B with neutral settings until you save some.
+- **Wallpaper slideshow:** tray icon > *Wallpaper*: choose a folder for each monitor (e.g. landscape pictures for the 4K, portrait ones for the Monitor 2) and how often to change. Pictures are shuffled and don't repeat until a folder has been gone through. Set Windows' own Background to *Picture*, not *Slideshow*.
+- **Displays menu** (tray icon > *Displays*): make the other monitor the main display, or turn a monitor off in Windows as if unplugged (and back on). Each change asks *Keep these display settings?* and goes back by itself after 15 seconds.
+
+```ini
+[display]
+schedule        = 07:00 21:00     ; or: off,  or: sun 51.51 -0.13
+fade_minutes    = 30
+dim             = 50%             ; how dark Caps+I makes the other monitor
+brightness_step = 10
+
+[display: Monitor 1]
+day   = 65% 6500K
+night = 45% 3400K
+
+[wallpaper]
+every       = 30                  ; minutes, 0 = off
+Monitor 1      = D:\Pictures\Wide
+Monitor 2 = D:\Pictures\Tall
+```
+
 ### Settings
 
 ```ini
@@ -181,6 +212,12 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+D` empties the monitor under the pointer; pressing again brings the windows back.
 - [ ] `CapsLock+Space` jumps the pointer across; `CapsLock+X` keeps it on one monitor until pressed again (also after switching windows).
 - [ ] `CapsLock+P` copies the monitor under the pointer and saves a PNG in Pictures\Screenshots.
+- [ ] `CapsLock+=` / `CapsLock+-` change the brightness of the monitor under the pointer (try both monitors); with Shift, both together.
+- [ ] `CapsLock+B`: sliders change brightness and warmth live; *Save as day/night* updates the line under the buttons; the schedule *On* + *Save* applies the day or night values for the current time. (Quit other screen-tint apps first.)
+- [ ] `CapsLock+O` puts the other monitor to sleep; pressing it again (pointer anywhere) wakes it, with both screens dark for a few seconds if the monitor ignores the plain wake command.
+- [ ] `CapsLock+I` dims the screen without the pointer, follows it across, and stops on the second press.
+- [ ] Tray > *Wallpaper*: choose a folder per monitor; each monitor gets its own picture; `CapsLock+Shift+W` changes them.
+- [ ] Tray > *Displays* > *Make Monitor 2 the main display*: the countdown appears; *Go back* (or waiting 15 s) restores the 4K as main.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.
 - [ ] Left-click on the tray icon lists every shortcut. Edit `keys.ini` (add a line with a mistake), choose Reload: the mistake is reported with its line number and the rest works.

@@ -19,6 +19,7 @@ namespace SuperHotKey
         void KeepAwake(int minutes); // UI thread only. 0 = on/off; otherwise on for that many minutes
         void ShowPopup(ContextMenuStrip menu); // UI thread only: show a menu at the mouse pointer
         void ShowInfoList(string name);       // UI thread only: show a [list: NAME] section at the mouse pointer
+        Config Settings { get; }              // the settings in use
     }
 
     internal sealed class ActionDef
@@ -303,6 +304,57 @@ namespace SuperHotKey
                 string folder = b.Args.Trim('"');
                 h.Ui(delegate { WindowTools.ScreenshotMonitor(folder); });
             });
+
+            // brightness +10 | -10 | + | - | 50  [all]: the monitor under the pointer, or all monitors.
+            d = Register("brightness", "brightness +N|-N|+|-|N [all]  (+/- alone use brightness_step; all = every monitor)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Up) return;
+                int[] a = (int[])b.Data; // value, relative (1/0), all (1/0), sign for the default step
+                h.Ui(delegate
+                {
+                    int value = a[0];
+                    if (a[1] == 1 && value == 0) value = a[3] * h.Settings.BrightnessStep;
+                    DisplayActions.Brightness(value, a[1] == 1, a[2] == 1);
+                });
+            });
+            d.Repeats = true;
+            d.Validate = delegate(Binding b)
+            {
+                List<string> parts = Config.SplitArgs(b.Args);
+                bool all = parts.Remove("all");
+                if (parts.Count != 1) return "expected +10, -10, +, - or a percentage like 50, then optionally all";
+                string v = parts[0];
+                int n;
+                if (v == "+") { b.Data = new int[] { 0, 1, all ? 1 : 0, 1 }; return null; }
+                if (v == "-") { b.Data = new int[] { 0, 1, all ? 1 : 0, -1 }; return null; }
+                if ((v.StartsWith("+") || v.StartsWith("-")) && int.TryParse(v, out n) && n != 0 && Math.Abs(n) <= 100) { b.Data = new int[] { n, 1, all ? 1 : 0, Math.Sign(n) }; return null; }
+                if (int.TryParse(v.TrimEnd('%'), out n) && n >= 0 && n <= 100) { b.Data = new int[] { n, 0, all ? 1 : 0, 0 }; return null; }
+                return "expected +10, -10, +, - or a percentage like 50";
+            };
+
+            d = Register("display_panel", "display_panel  (brightness and warmth sliders, day/night schedule)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { DisplayPanel.Show(h, h.Settings); });
+            });
+            d.Validate = NoArgs;
+
+            d = Register("monitor_power", "monitor_power  (put the monitor the pointer isn't on to sleep; again wakes it)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(DisplayActions.TogglePowerOther);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("dim_other", "dim_other  (dim the monitors the pointer isn't on; again to stop)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(DimOverlay.Toggle);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("next_wallpaper", "next_wallpaper  (a new picture on each monitor that has a wallpaper folder)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { Wallpaper.Next(true); });
+            });
+            d.Validate = NoArgs;
 
             d = Register("lock_pointer", "lock_pointer  (keep the pointer on its monitor; again to free it)", delegate(IHost h, Binding b, Phase p)
             {

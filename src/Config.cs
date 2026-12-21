@@ -47,6 +47,17 @@ namespace SuperHotKey
         public string Text;
     }
 
+    internal enum ScheduleMode { Off, Times, Sun }
+
+    // A [display: MODEL] section: what one monitor should be by day and by night.
+    internal sealed class DisplayProfile
+    {
+        public string Model;
+        public int DayBrightness = -1, NightBrightness = -1;  // percent; -1 = leave alone
+        public int DayTemp = 6500, NightTemp = 6500;          // kelvin; 6500 = neutral
+        public int Line;
+    }
+
     // keys.ini, parsed. Parse never throws: problems go to Errors and the line is skipped.
     internal sealed class Config
     {
@@ -58,6 +69,19 @@ namespace SuperHotKey
         public readonly List<Binding> Bindings = new List<Binding>();
         public readonly List<Snippet> Snippets = new List<Snippet>();
         public readonly List<InfoList> Lists = new List<InfoList>();
+
+        // [display]
+        public ScheduleMode Schedule = ScheduleMode.Off;
+        public int DayStart = 7 * 60, NightStart = 21 * 60;   // minutes after midnight (Times mode)
+        public double Latitude, Longitude;                    // Sun mode
+        public int FadeMinutes = 30;
+        public int DimPercent = 50;
+        public int BrightnessStep = 10;
+        public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
+
+        // [wallpaper]
+        public int WallpaperMinutes;   // 0 = no slideshow
+        public readonly Dictionary<string, string> WallpaperFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public readonly List<string> Errors = new List<string>();
 
         public const int MaxTriggerLength = 32;
@@ -76,6 +100,7 @@ namespace SuperHotKey
             HashSet<string> seenTriggers = new HashSet<string>(StringComparer.Ordinal);
             string section = "";
             InfoList currentList = null;
+            DisplayProfile currentProfile = null;
             string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
             for (int i = 0; i < lines.Length; i++)
@@ -100,6 +125,20 @@ namespace SuperHotKey
                         if (keysApp.Length == 0) { c.Error(lineNo, "an app section needs a process name: [keys: chrome]"); section = "skip"; }
                         else section = "keys";
                     }
+                    else if (section.StartsWith("display:"))
+                    {
+                        string model = raw.Substring(8).Trim();
+                        if (model.Length == 0) { c.Error(lineNo, "a monitor section needs its model name: [display: Monitor 1]"); section = "skip"; }
+                        else if (c.Profiles.ContainsKey(model)) { c.Error(lineNo, string.Format("[display: {0}] appears twice", model)); section = "skip"; }
+                        else
+                        {
+                            currentProfile = new DisplayProfile();
+                            currentProfile.Model = model;
+                            currentProfile.Line = lineNo;
+                            c.Profiles[model] = currentProfile;
+                            section = "display:";
+                        }
+                    }
                     else if (section.StartsWith("list:"))
                     {
                         section = "list";
@@ -110,9 +149,9 @@ namespace SuperHotKey
                         else if (c.FindList(currentList.Name) != null) { c.Error(lineNo, string.Format("there is already a list called '{0}'", currentList.Name)); section = "skip"; }
                         else c.Lists.Add(currentList);
                     }
-                    else if (section != "settings" && section != "keys" && section != "snippets")
+                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper")
                     {
-                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets] or [list: NAME])", raw));
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: MODEL] or [wallpaper])", raw));
                         section = "skip";
                     }
                     continue;
@@ -122,6 +161,9 @@ namespace SuperHotKey
                 else if (section == "keys") c.ParseKey(lineNo, line, seenCombos, keysApp);
                 else if (section == "snippets") c.ParseSnippet(lineNo, line, seenTriggers);
                 else if (section == "list") c.ParseListRow(lineNo, line, currentList);
+                else if (section == "display") c.ParseDisplay(lineNo, line);
+                else if (section == "display:") c.ParseProfile(lineNo, line, currentProfile);
+                else if (section == "wallpaper") c.ParseWallpaper(lineNo, line);
                 else if (section == "skip") { }
                 else c.Error(lineNo, "line is outside a [section]");
             }
@@ -136,6 +178,107 @@ namespace SuperHotKey
             }
             c.Errors.Sort(CompareByLine);
             return c;
+        }
+
+        private static bool NameValue(string line, out string name, out string value)
+        {
+            int eq = line.IndexOf('=');
+            name = value = null;
+            if (eq <= 0) return false;
+            name = line.Substring(0, eq).Trim();
+            string comment;
+            SplitComment(line.Substring(eq + 1), out value, out comment);
+            return true;
+        }
+
+        // "21:30" -> minutes after midnight, or -1.
+        internal static int ParseClock(string s)
+        {
+            string[] p = s.Split(':');
+            int h, m;
+            if (p.Length != 2 || !int.TryParse(p[0], out h) || !int.TryParse(p[1], out m)) return -1;
+            if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+            return h * 60 + m;
+        }
+
+        private void ParseDisplay(int lineNo, string line)
+        {
+            string name, value;
+            if (!NameValue(line, out name, out value)) { Error(lineNo, "expected name = value"); return; }
+            int n;
+            switch (name.ToLowerInvariant())
+            {
+                case "schedule":
+                    string[] w = value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (w.Length == 1 && w[0].Equals("off", StringComparison.OrdinalIgnoreCase)) { Schedule = ScheduleMode.Off; return; }
+                    if (w.Length == 2 && ParseClock(w[0]) >= 0 && ParseClock(w[1]) >= 0)
+                    {
+                        Schedule = ScheduleMode.Times;
+                        DayStart = ParseClock(w[0]);
+                        NightStart = ParseClock(w[1]);
+                        if (DayStart == NightStart) { Error(lineNo, "day and night can't start at the same time"); Schedule = ScheduleMode.Off; }
+                        return;
+                    }
+                    double lat, lon;
+                    if (w.Length == 3 && w[0].Equals("sun", StringComparison.OrdinalIgnoreCase)
+                        && double.TryParse(w[1], NumberStyles.Float, CultureInfo.InvariantCulture, out lat)
+                        && double.TryParse(w[2], NumberStyles.Float, CultureInfo.InvariantCulture, out lon)
+                        && Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180)
+                    {
+                        Schedule = ScheduleMode.Sun;
+                        Latitude = lat;
+                        Longitude = lon;
+                        return;
+                    }
+                    Error(lineNo, "schedule should be: off,  or two times like 07:00 21:00,  or: sun LATITUDE LONGITUDE");
+                    return;
+                case "fade_minutes":
+                    if (int.TryParse(value, out n) && n >= 0 && n <= 180) FadeMinutes = n;
+                    else Error(lineNo, "fade_minutes must be 0 to 180");
+                    return;
+                case "dim":
+                    if (int.TryParse(value.TrimEnd('%'), out n) && n >= 5 && n <= 95) DimPercent = n;
+                    else Error(lineNo, "dim must be 5% to 95%");
+                    return;
+                case "brightness_step":
+                    if (int.TryParse(value.TrimEnd('%'), out n) && n >= 1 && n <= 50) BrightnessStep = n;
+                    else Error(lineNo, "brightness_step must be 1 to 50");
+                    return;
+            }
+            Error(lineNo, string.Format("unknown display setting '{0}'", name));
+        }
+
+        // day = 70% 6500K      night = 40% 3400K      (either part may be left out)
+        private void ParseProfile(int lineNo, string line, DisplayProfile p)
+        {
+            string name, value;
+            if (!NameValue(line, out name, out value)) { Error(lineNo, "expected day = ... or night = ..."); return; }
+            bool day = name.Equals("day", StringComparison.OrdinalIgnoreCase);
+            if (!day && !name.Equals("night", StringComparison.OrdinalIgnoreCase)) { Error(lineNo, "expected day = ... or night = ..."); return; }
+            int brightness = -1, temp = -1;
+            foreach (string part in value.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int n;
+                if (part.EndsWith("%") && int.TryParse(part.TrimEnd('%'), out n) && n >= 0 && n <= 100) brightness = n;
+                else if ((part.EndsWith("K") || part.EndsWith("k")) && int.TryParse(part.Substring(0, part.Length - 1), out n) && n >= 1200 && n <= 6500) temp = n;
+                else { Error(lineNo, string.Format("'{0}' should be a brightness like 70% or a warmth like 3400K (1200K to 6500K)", part)); return; }
+            }
+            if (day) { if (brightness >= 0) p.DayBrightness = brightness; if (temp > 0) p.DayTemp = temp; }
+            else { if (brightness >= 0) p.NightBrightness = brightness; if (temp > 0) p.NightTemp = temp; }
+        }
+
+        private void ParseWallpaper(int lineNo, string line)
+        {
+            string name, value;
+            if (!NameValue(line, out name, out value)) { Error(lineNo, "expected name = value"); return; }
+            if (name.Equals("every", StringComparison.OrdinalIgnoreCase))
+            {
+                int n;
+                if (int.TryParse(value, out n) && n >= 0 && n <= 7 * 24 * 60) WallpaperMinutes = n;
+                else Error(lineNo, "every must be a number of minutes (0 = off)");
+                return;
+            }
+            WallpaperFolders[name] = value.Trim('"');
         }
 
         public InfoList FindList(string name)
