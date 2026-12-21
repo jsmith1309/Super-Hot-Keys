@@ -1,6 +1,6 @@
 # SuperHotKey
 
-A small Windows tray app for keyboard shortcuts, written from scratch to replace the owner's AutoHotkey scripts. All shortcuts live in one text file, `keys.ini`.
+A small Windows tray app for keyboard shortcuts, written from scratch to replace multiple separate programs/apps/scripts like AutoHotkey, f.lux, multi-monitor manager and many more that I was using to customize my pc. All shortcuts live in one text file, `keys.ini`.
 
 **Using SuperHotKey:** see the [user guide](USER_GUIDE.md) and the one-page [feature list](FEATURES.md). This README is the technical reference (every key name and action, building, the test checklist).
 
