@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace SuperHotKey
+{
+    internal enum LockMode { Free, On, Off }
+
+    // One line of the [keys] section.
+    internal sealed class Binding
+    {
+        public int Vk;
+        public int Mods;
+        public int ChordVk;         // first key of a chord ("Caps+A+H": A), or 0
+        public string App;          // lower-case process name for [keys: APP] lines, or null
+        public string Combo;        // as shown in the tray list, e.g. "Win+F5"
+        public string Action;       // lower-case action name
+        public string Args;         // everything after the action name
+        public string Description;  // text after " ;", or a generated one
+        public int Line;
+        public ActionDef Def;
+        public object Data;         // parsed arguments, filled in by the action's validator
+    }
+
+    // One line of the [snippets] section.
+    internal sealed class Snippet
+    {
+        public string Trigger;
+        public string Text;
+        public int Line;
+    }
+
+    // A [list: NAME] section: a reference list shown by the show_list action (e.g. a keyboard's Fn keys).
+    internal sealed class InfoList
+    {
+        public string Name;
+        public int Line;
+        public readonly List<InfoRow> Rows = new List<InfoRow>();
+    }
+
+    // "keys = what they do", or a heading (a line without '=').
+    internal sealed class InfoRow
+    {
+        public string Keys;   // null for a heading
+        public string Text;
+    }
+
+    // keys.ini, parsed. Parse never throws: problems go to Errors and the line is skipped.
+    internal sealed class Config
+    {
+        public LockMode NumLock = LockMode.On;
+        public LockMode CapsLock = LockMode.Off;
+        public LockMode ScrollLock = LockMode.Off;
+        public int CapsTapMs = 500;
+        public int TopmostBorder = 0xF59E0B;  // RGB of the border around always-on-top windows; -1 = none
+        public readonly List<Binding> Bindings = new List<Binding>();
+        public readonly List<Snippet> Snippets = new List<Snippet>();
+        public readonly List<InfoList> Lists = new List<InfoList>();
+        public readonly List<string> Errors = new List<string>();
+
+        public const int MaxTriggerLength = 32;
+
+        public static Config Load(string path)
+        {
+            string text = File.ReadAllText(path, new UTF8Encoding(false));
+            return Parse(text);
+        }
+
+        public static Config Parse(string text)
+        {
+            Config c = new Config();
+            HashSet<string> seenCombos = new HashSet<string>(StringComparer.Ordinal);
+            string keysApp = null;
+            HashSet<string> seenTriggers = new HashSet<string>(StringComparer.Ordinal);
+            string section = "";
+            InfoList currentList = null;
+            string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int lineNo = i + 1;
+                string line = lines[i].Trim();
+                if (lineNo == 1 && line.Length > 0 && line[0] == '\uFEFF') line = line.Substring(1).Trim();
+                if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+
+                if (line[0] == '[')
+                {
+                    int close = line.IndexOf(']');
+                    if (close < 0) { c.Error(lineNo, "missing ']'"); continue; }
+                    string raw = line.Substring(1, close - 1).Trim();
+                    section = raw.ToLowerInvariant();
+                    if (section == "keys") keysApp = null;
+                    if (section.StartsWith("keys:"))
+                    {
+                        // [keys: chrome] = shortcuts that only work while that app is in front.
+                        keysApp = raw.Substring(5).Trim().ToLowerInvariant();
+                        if (keysApp.EndsWith(".exe")) keysApp = keysApp.Substring(0, keysApp.Length - 4);
+                        if (keysApp.Length == 0) { c.Error(lineNo, "an app section needs a process name: [keys: chrome]"); section = "skip"; }
+                        else section = "keys";
+                    }
+                    else if (section.StartsWith("list:"))
+                    {
+                        section = "list";
+                        currentList = new InfoList();
+                        currentList.Name = raw.Substring(5).Trim();
+                        currentList.Line = lineNo;
+                        if (currentList.Name.Length == 0) { c.Error(lineNo, "a list needs a name: [list: NAME]"); section = "skip"; }
+                        else if (c.FindList(currentList.Name) != null) { c.Error(lineNo, string.Format("there is already a list called '{0}'", currentList.Name)); section = "skip"; }
+                        else c.Lists.Add(currentList);
+                    }
+                    else if (section != "settings" && section != "keys" && section != "snippets")
+                    {
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets] or [list: NAME])", raw));
+                        section = "skip";
+                    }
+                    continue;
+                }
+
+                if (section == "settings") c.ParseSetting(lineNo, line);
+                else if (section == "keys") c.ParseKey(lineNo, line, seenCombos, keysApp);
+                else if (section == "snippets") c.ParseSnippet(lineNo, line, seenTriggers);
+                else if (section == "list") c.ParseListRow(lineNo, line, currentList);
+                else if (section == "skip") { }
+                else c.Error(lineNo, "line is outside a [section]");
+            }
+
+            // show_list lines can come before their [list: NAME] section, so check them at the end.
+            for (int i = c.Bindings.Count - 1; i >= 0; i--)
+            {
+                Binding b = c.Bindings[i];
+                if (b.Action != "show_list" || c.FindList(b.Args) != null) continue;
+                c.Error(b.Line, string.Format("show_list: there is no [list: {0}] section", b.Args));
+                c.Bindings.RemoveAt(i);
+            }
+            c.Errors.Sort(CompareByLine);
+            return c;
+        }
+
+        public InfoList FindList(string name)
+        {
+            foreach (InfoList l in Lists)
+            {
+                if (string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)) return l;
+            }
+            return null;
+        }
+
+        private static int CompareByLine(string a, string b)
+        {
+            return LineOf(a).CompareTo(LineOf(b));
+        }
+
+        private static int LineOf(string error)
+        {
+            // "line 12: ..."
+            int n = 0;
+            for (int i = 5; i < error.Length && char.IsDigit(error[i]); i++) n = n * 10 + (error[i] - '0');
+            return n;
+        }
+
+        // "Fn + I = ScrollLock", or a heading line without '='.
+        private void ParseListRow(int lineNo, string line, InfoList list)
+        {
+            InfoRow row = new InfoRow();
+            int eq = -1;
+            for (int i = 1; i < line.Length && eq < 0; i++)
+            {
+                if (line[i] != '=') continue;
+                // Skip the "=" key itself ("Fn + =" or "Fn+="): the last non-space before it is '+'.
+                int j = i - 1;
+                while (j >= 0 && (line[j] == ' ' || line[j] == '\t')) j--;
+                if (j >= 0 && line[j] != '+') eq = i;
+            }
+            if (eq < 0)
+            {
+                row.Text = line;
+            }
+            else
+            {
+                row.Keys = line.Substring(0, eq).Trim();
+                row.Text = line.Substring(eq + 1).Trim();
+                if (row.Text.Length == 0) { Error(lineNo, "missing text after '='"); return; }
+            }
+            list.Rows.Add(row);
+        }
+
+        private void Error(int line, string message)
+        {
+            Errors.Add(string.Format("line {0}: {1}", line, message));
+        }
+
+        // Splits "value ; comment" at the first ';' that follows a space or tab.
+        internal static void SplitComment(string s, out string value, out string comment)
+        {
+            for (int i = 1; i < s.Length; i++)
+            {
+                if (s[i] == ';' && (s[i - 1] == ' ' || s[i - 1] == '\t'))
+                {
+                    value = s.Substring(0, i).Trim();
+                    comment = s.Substring(i + 1).Trim();
+                    return;
+                }
+            }
+            value = s.Trim();
+            comment = "";
+        }
+
+        private void ParseSetting(int lineNo, string line)
+        {
+            int eq = line.IndexOf('=');
+            if (eq <= 0) { Error(lineNo, "expected name = value"); return; }
+            string name = line.Substring(0, eq).Trim().ToLowerInvariant();
+            string value, comment;
+            SplitComment(line.Substring(eq + 1), out value, out comment);
+
+            switch (name)
+            {
+                case "numlock": NumLock = ParseLock(lineNo, value, NumLock); break;
+                case "capslock": CapsLock = ParseLock(lineNo, value, CapsLock); break;
+                case "scrolllock": ScrollLock = ParseLock(lineNo, value, ScrollLock); break;
+                case "caps_tap_ms":
+                    int ms;
+                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ms) && ms >= 0 && ms <= 10000) CapsTapMs = ms;
+                    else Error(lineNo, "caps_tap_ms must be a number of milliseconds (0 = no limit)");
+                    break;
+                case "topmost_border":
+                    int rgb;
+                    if (value.Equals("off", StringComparison.OrdinalIgnoreCase)) TopmostBorder = -1;
+                    else if (value.Length == 7 && value[0] == '#'
+                        && int.TryParse(value.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb)) TopmostBorder = rgb;
+                    else Error(lineNo, "topmost_border must be a colour like #F59E0B, or off");
+                    break;
+                default:
+                    Error(lineNo, string.Format("unknown setting '{0}'", name));
+                    break;
+            }
+        }
+
+        private LockMode ParseLock(int lineNo, string value, LockMode current)
+        {
+            switch (value.ToLowerInvariant())
+            {
+                case "on": return LockMode.On;
+                case "off": return LockMode.Off;
+                case "free": return LockMode.Free;
+            }
+            Error(lineNo, string.Format("'{0}' should be on, off or free", value));
+            return current;
+        }
+
+        private void ParseKey(int lineNo, string line, HashSet<string> seenCombos, string app)
+        {
+            // The combo ends at the first '=' that isn't the "=" key itself (as in "Caps+= = ...").
+            int eq = -1;
+            for (int i = 1; i < line.Length; i++)
+            {
+                if (line[i] == '=' && line[i - 1] != '+') { eq = i; break; }
+            }
+            if (eq < 0) { Error(lineNo, "expected combo = action"); return; }
+
+            string comboText = line.Substring(0, eq).Trim();
+            string command, description;
+            SplitComment(line.Substring(eq + 1), out command, out description);
+            if (command.Length == 0) { Error(lineNo, "missing action after '='"); return; }
+
+            int vk, mods, chordVk;
+            string err = KeyNames.TryParseChord(comboText, true, out vk, out mods, out chordVk);
+            if (err != null) { Error(lineNo, err); return; }
+
+            string action = command, args = "";
+            int sp = IndexOfWhitespace(command);
+            if (sp > 0)
+            {
+                action = command.Substring(0, sp);
+                args = command.Substring(sp).Trim();
+            }
+            action = action.ToLowerInvariant();
+
+            ActionDef def = Actions.Get(action);
+            if (def == null) { Error(lineNo, string.Format("unknown action '{0}'", action)); return; }
+
+            Binding b = new Binding();
+            b.Vk = vk;
+            b.Mods = mods;
+            b.ChordVk = chordVk;
+            b.App = app;
+            b.Combo = KeyNames.Describe(vk, mods, chordVk);
+            b.Action = action;
+            b.Args = args;
+            b.Def = def;
+            b.Line = lineNo;
+            b.Description = description.Length > 0 ? description : (args.Length > 0 ? action + " " + args : action);
+
+            if (def.Validate != null)
+            {
+                err = def.Validate(b);
+                if (err != null) { Error(lineNo, string.Format("{0}: {1}", action, err)); return; }
+            }
+
+            if (app != null && vk == VK.Capital && mods == 0) { Error(lineNo, "the CapsLock tap can only be set in [keys], not for one app"); return; }
+            string key = (app ?? "") + "|" + chordVk + "|" + KeyMap.MakeKey(vk, mods);
+            if (!seenCombos.Add(key))
+            {
+                Error(lineNo, string.Format("{0} is already used above{1}; this line is ignored", b.Combo, app != null ? " for " + app : ""));
+                return;
+            }
+            Bindings.Add(b);
+        }
+
+        private void ParseSnippet(int lineNo, string line, HashSet<string> seenTriggers)
+        {
+            // "trigger" = text
+            if (line[0] != '"') { Error(lineNo, "a snippet line looks like  \";trigger\" = text"); return; }
+            int close = line.IndexOf('"', 1);
+            if (close < 0) { Error(lineNo, "missing closing quote"); return; }
+            string trigger = line.Substring(1, close - 1);
+            string rest = line.Substring(close + 1).TrimStart();
+            if (rest.Length == 0 || rest[0] != '=') { Error(lineNo, "expected '=' after the trigger"); return; }
+            string text = rest.Substring(1).Trim();
+
+            if (trigger.Length < 2) { Error(lineNo, "a trigger needs at least 2 characters"); return; }
+            if (trigger.Length > MaxTriggerLength) { Error(lineNo, string.Format("a trigger can be at most {0} characters", MaxTriggerLength)); return; }
+            foreach (char ch in trigger)
+            {
+                if (char.IsWhiteSpace(ch)) { Error(lineNo, "a trigger can't contain spaces"); return; }
+            }
+            if (text.Length == 0) { Error(lineNo, "missing text after '='"); return; }
+            if (!seenTriggers.Add(trigger)) { Error(lineNo, string.Format("trigger \"{0}\" is already used above", trigger)); return; }
+
+            Snippet s = new Snippet();
+            s.Trigger = trigger;
+            s.Text = text;
+            s.Line = lineNo;
+            Snippets.Add(s);
+        }
+
+        private static int IndexOfWhitespace(string s)
+        {
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] == ' ' || s[i] == '\t') return i;
+            }
+            return -1;
+        }
+
+        // Splits arguments on spaces, keeping "quoted parts" together (quotes removed).
+        public static List<string> SplitArgs(string s)
+        {
+            List<string> list = new List<string>();
+            StringBuilder cur = new StringBuilder();
+            bool inQuotes = false, any = false;
+            foreach (char ch in s)
+            {
+                if (ch == '"') { inQuotes = !inQuotes; any = true; continue; }
+                if (!inQuotes && (ch == ' ' || ch == '\t'))
+                {
+                    if (any) { list.Add(cur.ToString()); cur.Length = 0; any = false; }
+                    continue;
+                }
+                cur.Append(ch);
+                any = true;
+            }
+            if (any) list.Add(cur.ToString());
+            return list;
+        }
+    }
+
+    // Text with placeholders: {date:FORMAT} (also {date}), {enter}, {tab}.
+    // Expands to plain text where '\n' means Enter and '\t' means Tab.
+    internal static class TextTemplate
+    {
+        public static string Expand(string template, DateTime now)
+        {
+            StringBuilder sb = new StringBuilder();
+            int i = 0;
+            while (i < template.Length)
+            {
+                char ch = template[i];
+                if (ch == '{')
+                {
+                    int close = template.IndexOf('}', i + 1);
+                    if (close > i)
+                    {
+                        string token = template.Substring(i + 1, close - i - 1);
+                        string lower = token.ToLowerInvariant();
+                        string replacement = null;
+                        if (lower == "enter") replacement = "\n";
+                        else if (lower == "tab") replacement = "\t";
+                        else if (lower == "date") replacement = now.ToString("yyyy-MM-dd", CultureInfo.CurrentCulture);
+                        else if (lower.StartsWith("date:"))
+                        {
+                            try { replacement = now.ToString(token.Substring(5), CultureInfo.CurrentCulture); }
+                            catch (FormatException) { replacement = null; }
+                        }
+                        if (replacement != null)
+                        {
+                            sb.Append(replacement);
+                            i = close + 1;
+                            continue;
+                        }
+                    }
+                }
+                sb.Append(ch);
+                i++;
+            }
+            return sb.ToString();
+        }
+    }
+}

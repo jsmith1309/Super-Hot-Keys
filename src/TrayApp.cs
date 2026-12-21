@@ -1,0 +1,654 @@
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace SuperHotKey
+{
+    // The tray icon, its menus, and the glue between settings, hook and actions.
+    internal sealed class TrayApp : ApplicationContext, IHost
+    {
+        private static TrayApp instance;
+
+        private readonly AnchorForm anchor;   // invisible: target for Ui() calls and owner of popup menus
+        private readonly InputQueue input;
+        private readonly KeyboardHook hook;
+        private readonly NotifyIcon tray;
+        private readonly ContextMenuStrip mainMenu;
+        private readonly ContextMenuStrip listMenu;
+        private readonly ToolStripMenuItem pauseItem;
+        private readonly ToolStripMenuItem awakeItem;
+        private readonly ToolStripMenuItem autostartItem;
+        private readonly System.Collections.Generic.List<ToolStripItem> listItems = new System.Collections.Generic.List<ToolStripItem>();
+        private readonly Timer lockTimer;
+        private OsdForm osd;
+        private KeyMap map;
+        private bool paused;
+        private bool awake;
+        private DateTime awakeUntil = DateTime.MinValue;
+        private Icon currentIcon;
+        private IntPtr currentIconHandle;
+
+        public static string SettingsPath
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "keys.ini"); }
+        }
+
+        public TrayApp()
+        {
+            instance = this;
+            anchor = new AnchorForm();
+            IntPtr unused = anchor.Handle; // create the window now, so Ui() works at once
+            ClipTools.Owner = anchor.Handle;
+
+            input = new InputQueue();
+            hook = new KeyboardHook(this);
+
+            mainMenu = new ContextMenuStrip();
+            mainMenu.Items.Add("Show shortcuts", null, delegate { ShowList(); });
+            pauseItem = new ToolStripMenuItem("Pause", null, delegate { TogglePause(); });
+            mainMenu.Items.Add(pauseItem);
+            awakeItem = new ToolStripMenuItem("Keep awake", null, delegate { KeepAwake(0); });
+            mainMenu.Items.Add(awakeItem);
+            autostartItem = new ToolStripMenuItem("Start with Windows", null, delegate { ToggleAutostart(); });
+            mainMenu.Items.Add(autostartItem);
+            // Read the Startup folder each time, in case the shortcut was added or removed by hand.
+            mainMenu.Opening += delegate { autostartItem.Checked = Autostart.IsEnabled; };
+            mainMenu.Items.Add(new ToolStripSeparator());
+            mainMenu.Items.Add("Open settings (keys.ini)", null, delegate { WindowTools.Start(SettingsPath, ""); });
+            mainMenu.Items.Add("Reload settings", null, delegate { Reload(); });
+            mainMenu.Items.Add(new ToolStripSeparator());
+            mainMenu.Items.Add("Exit", null, delegate { Quit(); });
+
+            listMenu = new ContextMenuStrip();
+            listMenu.ShowImageMargin = false;
+
+            tray = new NotifyIcon();
+            tray.ContextMenuStrip = mainMenu;
+            tray.MouseUp += OnTrayMouseUp;
+
+            LoadSettings(true);
+            UpdateIcon();
+            tray.Visible = true;
+
+            hook.Start();
+
+            // Something else (another program, the lock screen, waking from sleep) may
+            // change a lock key, so check them every second.
+            lockTimer = new Timer();
+            lockTimer.Interval = 1000;
+            lockTimer.Tick += delegate { EnforceLocks(); CheckAwakeTimer(); };
+            lockTimer.Start();
+
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+        }
+
+        // ---- IHost ----
+
+        public void Post(Action work)
+        {
+            input.Post(work);
+        }
+
+        public void Ui(Action work)
+        {
+            try
+            {
+                anchor.BeginInvoke(work);
+            }
+            catch (InvalidOperationException)
+            {
+                // shutting down
+            }
+        }
+
+        public void TogglePause()
+        {
+            paused = !paused;
+            hook.Paused = paused;
+            pauseItem.Checked = paused;
+            UpdateIcon();
+            RebuildList();
+            Notify(paused ? "SuperHotKey paused" : "SuperHotKey resumed");
+        }
+
+        public void Reload()
+        {
+            LoadSettings(false);
+        }
+
+        // minutes = 0: on/off. minutes > 0: on for that long, then off by itself
+        // (pressing it again while a timer runs sets the new time).
+        public void KeepAwake(int minutes)
+        {
+            if (minutes <= 0) SetAwake(!awake, DateTime.MinValue);
+            else SetAwake(true, DateTime.Now.AddMinutes(minutes));
+        }
+
+        private void SetAwake(bool on, DateTime until)
+        {
+            awake = on;
+            awakeUntil = on ? until : DateTime.MinValue;
+            Native.SetThreadExecutionState(on
+                ? Native.ES_CONTINUOUS | Native.ES_SYSTEM_REQUIRED | Native.ES_DISPLAY_REQUIRED
+                : Native.ES_CONTINUOUS);
+            awakeItem.Checked = on;
+            awakeItem.Text = on && until != DateTime.MinValue ? string.Format("Keep awake (until {0:HH:mm})", until) : "Keep awake";
+            UpdateIcon();
+            if (!on) Notify("Keep awake: off");
+            else if (until == DateTime.MinValue) Notify("Keep awake: on");
+            else Notify(string.Format("Keep awake until {0:HH:mm} ({1})", until, Duration(until - DateTime.Now)));
+        }
+
+        private static string Duration(TimeSpan t)
+        {
+            int m = (int)Math.Round(t.TotalMinutes);
+            if (m < 60) return m + " min";
+            return m % 60 == 0 ? string.Format("{0} h", m / 60) : string.Format("{0} h {1} min", m / 60, m % 60);
+        }
+
+        private void CheckAwakeTimer()
+        {
+            if (awake && awakeUntil != DateTime.MinValue && DateTime.Now >= awakeUntil) SetAwake(false, DateTime.MinValue);
+        }
+
+        private void ToggleAutostart()
+        {
+            try
+            {
+                if (Autostart.IsEnabled) Autostart.Disable();
+                else Autostart.Enable();
+                Notify(Autostart.IsEnabled ? "Start with Windows: on" : "Start with Windows: off");
+            }
+            catch (Exception e)
+            {
+                Log.Write("Changing Start with Windows failed: " + e);
+                ShowError("Could not change Start with Windows:\r\n\r\n" + e.Message + "\r\n\r\nThe shortcut lives in:\r\n" + Autostart.ShortcutPath);
+            }
+        }
+
+        public void ShowInfoList(string name)
+        {
+            InfoList list = map == null ? null : map.Config.FindList(name);
+            if (list == null) return;
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.ShowImageMargin = false;
+            AddHeader(menu, list.Name);
+            foreach (InfoRow row in list.Rows)
+            {
+                if (row.Keys == null)
+                {
+                    if (menu.Items.Count > 1) menu.Items.Add(new ToolStripSeparator());
+                    AddHeader(menu, row.Text);
+                }
+                else AddRow(menu, row.Text, row.Keys);
+            }
+            menu.Closed += delegate { anchor.BeginInvoke((Action)menu.Dispose); };
+            ShowPopup(menu);
+        }
+
+        public void ShowPopup(ContextMenuStrip menu)
+        {
+            IntPtr previous = Native.GetForegroundWindow();
+            Point p = Cursor.Position;
+            anchor.Location = p;
+            anchor.Show();
+            // A menu only gets the keyboard (arrows, Enter, &-letters) when its window is in front.
+            Input.Mask();
+            Native.SetForegroundWindow(anchor.Handle);
+            anchor.Activate();
+
+            ToolStripDropDownClosedEventHandler closed = null;
+            menu.Tag = null;
+            closed = delegate
+            {
+                menu.Closed -= closed;
+                // A menu that picks a window (e.g. the windows on one monitor) puts it in Tag.
+                object chosen = menu.Tag;
+                anchor.BeginInvoke((Action)delegate
+                {
+                    anchor.Hide();
+                    if (chosen is IntPtr) WindowTools.Activate((IntPtr)chosen);
+                    else if (previous != IntPtr.Zero) Native.SetForegroundWindow(previous);
+                });
+            };
+            menu.Closed += closed;
+            menu.Show(anchor, new Point(0, 0));
+        }
+
+        // A short message near the bottom of the screen, gone after a moment.
+        public static void Notify(string text)
+        {
+            Notify(text, Color.Empty);
+        }
+
+        // With a colour: a small swatch of it is shown before the text.
+        public static void Notify(string text, Color swatch)
+        {
+            if (instance == null) return;
+            if (instance.osd == null) instance.osd = new OsdForm();
+            instance.osd.ShowText(text, swatch);
+        }
+
+        // ---- settings ----
+
+        private void LoadSettings(bool startup)
+        {
+            string path = SettingsPath;
+            Config c;
+            try
+            {
+                if (!File.Exists(path)) WriteDefaultSettings(path);
+                c = Config.Load(path);
+            }
+            catch (Exception e)
+            {
+                Log.Write("Reading keys.ini failed: " + e);
+                ShowError("SuperHotKey could not read its settings file:\r\n" + path + "\r\n\r\n" + e.Message
+                    + (map != null ? "\r\n\r\nThe previous settings stay in use." : ""));
+                if (map == null)
+                {
+                    map = new KeyMap(new Config());
+                    hook.Map = map;
+                    RebuildList();
+                }
+                return;
+            }
+
+            map = new KeyMap(c);
+            hook.Map = map;
+            WindowTools.ApplyBorderSetting(c.TopmostBorder);
+            RebuildList();
+            ResetLockGuard();
+            EnforceLocks();
+
+            if (c.Errors.Count > 0)
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("Some lines in keys.ini were skipped:");
+                sb.AppendLine();
+                int shown = 0;
+                foreach (string err in c.Errors)
+                {
+                    if (++shown > 15) { sb.AppendLine("..."); break; }
+                    sb.AppendLine(err);
+                }
+                sb.AppendLine();
+                sb.Append("The other lines are in use. Fix the file, then choose Reload settings from the tray icon.");
+                ShowError(sb.ToString());
+            }
+            else if (!startup)
+            {
+                Notify(string.Format("Settings reloaded: {0} shortcuts, {1} snippets", c.Bindings.Count, c.Snippets.Count));
+            }
+        }
+
+        private static void WriteDefaultSettings(string path)
+        {
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("SuperHotKey.keys.ini"))
+            using (FileStream f = File.Create(path))
+            {
+                s.CopyTo(f);
+            }
+        }
+
+        private void ShowError(string text)
+        {
+            // Not modal to the caller: the app keeps running while the box is open.
+            Ui(delegate { MessageBox.Show(text, "SuperHotKey", MessageBoxButtons.OK, MessageBoxIcon.Warning); });
+        }
+
+        // Lock-key fixes in a row that didn't take effect, per key. Guards against flipping a key
+        // back and forth for ever if Windows ever reported a stale state.
+        private readonly int[] failedFixes = new int[256];
+        private const int MaxFailedFixes = 2;
+
+        private void ResetLockGuard()
+        {
+            Array.Clear(failedFixes, 0, failedFixes.Length);
+        }
+
+        private void EnforceLocks()
+        {
+            if (map == null) return;
+            Config c = map.Config;
+            Enforce(VK.NumLock, c.NumLock);
+            Enforce(VK.Capital, c.CapsLock);
+            Enforce(VK.Scroll, c.ScrollLock);
+        }
+
+        private void Enforce(int vk, LockMode mode)
+        {
+            if (mode == LockMode.Free) return;
+            bool on = (Native.GetKeyState(vk) & 1) != 0;
+            if (on == (mode == LockMode.On))
+            {
+                failedFixes[vk] = 0;
+                return;
+            }
+            if (failedFixes[vk] >= MaxFailedFixes) return;
+            if (++failedFixes[vk] == MaxFailedFixes)
+                Log.Write(string.Format("{0} didn't change when set; stopped correcting it until the next reload, wake-up or unlock.", KeyNames.KeyName(vk)));
+            input.Post(delegate { Input.Tap(vk); });
+        }
+
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Resume) Ui(delegate { ResetLockGuard(); EnforceLocks(); });
+        }
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect
+                || e.Reason == SessionSwitchReason.RemoteConnect)
+                Ui(delegate { ResetLockGuard(); EnforceLocks(); });
+        }
+
+        // ---- tray ----
+
+        private void OnTrayMouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left) ShowList();
+        }
+
+        // Shows the shortcut list where the tray menu would appear. NotifyIcon only exposes
+        // this for its own menu, so swap the list in and call its private ShowContextMenu.
+        private void ShowList()
+        {
+            MethodInfo show = typeof(NotifyIcon).GetMethod("ShowContextMenu", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (show == null)
+            {
+                listMenu.Show(Cursor.Position);
+                return;
+            }
+            tray.ContextMenuStrip = listMenu;
+            try
+            {
+                show.Invoke(tray, null);
+            }
+            finally
+            {
+                tray.ContextMenuStrip = mainMenu;
+            }
+        }
+
+        private void RebuildList()
+        {
+            listMenu.SuspendLayout();
+            listMenu.Items.Clear();
+
+            AddHeader(paused ? PausedHeader() : "SuperHotKey: shortcuts");
+            if (map != null)
+            {
+                Config c = map.Config;
+                foreach (Binding b in c.Bindings)
+                {
+                    string combo = b.Combo;
+                    if (b == map.CapsTap) combo = "CapsLock (tap)";
+                    AddRow(b.Description, combo);
+                }
+                if (c.Snippets.Count > 0)
+                {
+                    listMenu.Items.Add(new ToolStripSeparator());
+                    AddHeader("Snippets: type the trigger");
+                    foreach (Snippet s in c.Snippets) AddRow(Preview(s.Text), s.Trigger);
+                }
+                listMenu.Items.Add(new ToolStripSeparator());
+                AddHeader(string.Format("NumLock {0}, CapsLock {1}, ScrollLock {2}",
+                    LockText(c.NumLock), LockText(c.CapsLock), LockText(c.ScrollLock)));
+                if (c.CapsLock != LockMode.Free) AddHeader("Caps+ means: hold CapsLock and press the key");
+            }
+            listMenu.ResumeLayout();
+
+            // One right-click menu entry per [list: NAME], after "Show shortcuts".
+            foreach (ToolStripItem old in listItems) mainMenu.Items.Remove(old);
+            listItems.Clear();
+            if (map != null)
+            {
+                int at = 1;
+                foreach (InfoList l in map.Config.Lists)
+                {
+                    string name = l.Name;
+                    ToolStripMenuItem item = new ToolStripMenuItem(Escape(name), null, delegate { ShowInfoList(name); });
+                    mainMenu.Items.Insert(at++, item);
+                    listItems.Add(item);
+                }
+            }
+
+            int count = map == null ? 0 : map.Config.Bindings.Count;
+            string admin = ShellLauncher.IsElevated ? " (admin)" : "";
+            tray.Text = paused ? "SuperHotKey (paused)" + admin : string.Format("SuperHotKey{0}: {1} shortcuts. Click for the list.", admin, count);
+        }
+
+        // "SuperHotKey: paused (Win+ScrollLock or Win+NumLock resumes)", from the pause lines in keys.ini.
+        private string PausedHeader()
+        {
+            System.Collections.Generic.List<string> combos = new System.Collections.Generic.List<string>();
+            if (map != null)
+            {
+                foreach (Binding b in map.Config.Bindings)
+                {
+                    if (b.Action == "pause") combos.Add(b.Combo);
+                }
+            }
+            if (combos.Count == 0) return "SuperHotKey: paused (the tray menu resumes)";
+            return string.Format("SuperHotKey: paused ({0} resumes)", string.Join(" or ", combos.ToArray()));
+        }
+
+        private void AddHeader(string text)
+        {
+            AddHeader(listMenu, text);
+        }
+
+        private void AddRow(string description, string combo)
+        {
+            AddRow(listMenu, description, combo);
+        }
+
+        private static void AddHeader(ContextMenuStrip menu, string text)
+        {
+            ToolStripMenuItem item = new ToolStripMenuItem(Escape(text));
+            item.Enabled = false;
+            menu.Items.Add(item);
+        }
+
+        // The description on the left, the keys right-aligned, as in a menu's shortcut column.
+        private static void AddRow(ContextMenuStrip menu, string description, string keys)
+        {
+            ToolStripMenuItem item = new ToolStripMenuItem(Escape(description));
+            item.ShortcutKeyDisplayString = keys.Replace("&", "&&");
+            menu.Items.Add(item);
+        }
+
+        private static string Escape(string s)
+        {
+            return s.Replace("&", "&&");
+        }
+
+        private static string Preview(string text)
+        {
+            string s = text.Replace("{enter}", " \u21B5 ");
+            return s.Length > 40 ? s.Substring(0, 39) + "\u2026" : s;
+        }
+
+        private static string LockText(LockMode m)
+        {
+            return m == LockMode.On ? "always on" : m == LockMode.Off ? "always off" : "free";
+        }
+
+        private void UpdateIcon()
+        {
+            int size = Math.Max(16, SystemInformation.SmallIconSize.Width);
+            using (Bitmap bmp = new Bitmap(size, size))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                    g.Clear(Color.Transparent);
+
+                    Color fill = paused ? Color.FromArgb(120, 120, 120) : Color.FromArgb(37, 99, 235);
+                    float r = size / 4f;
+                    using (GraphicsPath path = RoundedRect(new RectangleF(0.5f, 0.5f, size - 1f, size - 1f), r))
+                    using (SolidBrush brush = new SolidBrush(fill))
+                    {
+                        g.FillPath(brush, path);
+                    }
+                    using (Font font = new Font("Segoe UI", size * 0.66f, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (StringFormat sf = new StringFormat())
+                    {
+                        sf.Alignment = StringAlignment.Center;
+                        sf.LineAlignment = StringAlignment.Center;
+                        g.DrawString("S", font, Brushes.White, new RectangleF(0, -size * 0.04f, size, size), sf);
+                    }
+                    if (awake)
+                    {
+                        float d = size * 0.42f;
+                        RectangleF dot = new RectangleF(size - d, 0, d, d);
+                        using (SolidBrush amber = new SolidBrush(Color.FromArgb(245, 158, 11)))
+                            g.FillEllipse(amber, dot);
+                        using (Pen pen = new Pen(Color.White, Math.Max(1f, size / 16f)))
+                            g.DrawEllipse(pen, dot);
+                    }
+                }
+                IntPtr handle = bmp.GetHicon();
+                Icon icon = Icon.FromHandle(handle);
+                tray.Icon = icon;
+                if (currentIcon != null) currentIcon.Dispose();
+                if (currentIconHandle != IntPtr.Zero) Native.DestroyIcon(currentIconHandle);
+                currentIcon = icon;
+                currentIconHandle = handle;
+            }
+        }
+
+        private static GraphicsPath RoundedRect(RectangleF r, float radius)
+        {
+            float d = radius * 2;
+            GraphicsPath p = new GraphicsPath();
+            p.AddArc(r.X, r.Y, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure();
+            return p;
+        }
+
+        private void Quit()
+        {
+            lockTimer.Stop();
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            hook.Stop();
+            input.Stop();
+            if (awake) Native.SetThreadExecutionState(Native.ES_CONTINUOUS);
+            WindowTools.ReleaseAll();
+            tray.Visible = false;
+            tray.Dispose();
+            ExitThread();
+        }
+    }
+
+    // An invisible, 1x1 window. Popup menus need a window of ours in front to get the keyboard.
+    internal sealed class AnchorForm : Form
+    {
+        public AnchorForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(1, 1);
+            Opacity = 0;
+            TopMost = true;
+            Text = "SuperHotKey";
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW: not in Alt+Tab
+                return cp;
+            }
+        }
+    }
+
+    // The short on-screen message (e.g. "Keep awake: on"). Never takes focus, ignores the mouse.
+    internal sealed class OsdForm : Form
+    {
+        private readonly Label label;
+        private readonly Panel swatch;
+        private readonly Timer timer;
+
+        public OsdForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            BackColor = Color.FromArgb(32, 32, 32);
+            Text = "SuperHotKey";
+
+            label = new Label();
+            label.AutoSize = true;
+            label.ForeColor = Color.White;
+            label.Font = new Font("Segoe UI", 11f);
+            label.Location = new Point(14, 9);
+            Controls.Add(label);
+
+            swatch = new Panel();
+            swatch.BorderStyle = BorderStyle.FixedSingle;
+            swatch.Visible = false;
+            Controls.Add(swatch);
+
+            timer = new Timer();
+            timer.Interval = 1400;
+            timer.Tick += delegate { timer.Stop(); Hide(); };
+        }
+
+        protected override bool ShowWithoutActivation
+        {
+            get { return true; }
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                // TOOLWINDOW | TOPMOST | TRANSPARENT (click-through) | NOACTIVATE
+                cp.ExStyle |= 0x80 | 0x08 | 0x20 | 0x08000000;
+                return cp;
+            }
+        }
+
+        public void ShowText(string text, Color swatchColor)
+        {
+            label.Text = text;
+            Size s = label.PreferredSize;
+            int left = 14;
+            if (swatchColor.IsEmpty) swatch.Visible = false;
+            else
+            {
+                swatch.BackColor = swatchColor;
+                swatch.Size = new Size(s.Height, s.Height);
+                swatch.Location = new Point(14, 9);
+                swatch.Visible = true;
+                left += s.Height + 8;
+            }
+            label.Location = new Point(left, 9);
+            ClientSize = new Size(left + s.Width + 14, s.Height + 18);
+            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 60);
+            if (!Visible) Show();
+            timer.Stop();
+            timer.Start();
+        }
+    }
+}

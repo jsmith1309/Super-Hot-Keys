@@ -1,0 +1,188 @@
+# SuperHotKey
+
+A small Windows tray app for keyboard shortcuts, written from scratch to replace the owner's AutoHotkey scripts. All shortcuts live in one text file, `keys.ini`.
+
+- **Left-click** the tray icon (a blue **S**) for the list of every shortcut.
+- **Right-click** it for: Show shortcuts, your reference lists (e.g. Fn keys Shortcuts), Pause, Keep awake, **Start with Windows**, Open settings, Reload settings, Exit.
+- **Start with Windows** (a tick in that menu) puts a `SuperHotKey.lnk` shortcut in your Startup folder, so SuperHotKey starts when you log on, with your normal rights. Untick it to remove the shortcut. If you move the exe, untick and tick it again to update the shortcut.
+- The icon turns **grey** while paused, and gets an **amber dot** while keep-awake is on.
+
+## Shortcuts (as shipped)
+
+| Shortcut | Does |
+|---|---|
+| Hold `` ` `` | Holds the left mouse button (double-tap = double-click) |
+| Hold `Shift+`` ` `` | Holds the right mouse button |
+| `CapsLock+`` ` `` / `CapsLock+Shift+`` ` `` | Types `` ` `` / `~` |
+| `Win+Shift+F12` | Sleep |
+| `Win+F5` / `Win+F6` | Volume down / up |
+| `Alt+Q` | Types ₹ |
+| `Win+ScrollLock` or `Win+NumLock` | Pause / resume everything else (Win+NumLock is for keyboards without a ScrollLock key) |
+| `Ctrl+CapsLock` | Case menu for the selected text: UPPERCASE, lowercase, Title Case, Sentence case, Fix Linebreaks, Reverse |
+| Tap `CapsLock` | Esc |
+| `CapsLock+H/J/K/L` | ← ↓ ↑ → (hold Shift or Ctrl too to select or jump by word) |
+| `CapsLock+V` | Paste as plain text |
+| `CapsLock+G` | Google the selected text |
+| `CapsLock+T` | Always on top: on/off for the active window |
+| `CapsLock+M` | Move the active window to the next monitor |
+| `CapsLock+A` | Keep awake: on/off |
+| `CapsLock+A+H` / `+1` / `+2` | Keep awake for 30 min / 1 h / 2 h (hold CapsLock and A, then tap H, 1 or 2) |
+| `CapsLock+Shift+V` | Paste the clipboard with any mix of changes: tick options (click, or press the underlined letter; the menu stays open), then **Paste** (P). Options: trimmed, one line, remove hard returns, remove blank lines; one case (UPPER, lower, Title, Sentence); bullet or numbered list. They're applied in that order, the top line previews the result, and your ticks are remembered |
+| `CapsLock+C` | Copy the colour under the pointer (`#RRGGBB`) |
+| `CapsLock+/` | Show Windows' own shortcuts |
+| `CapsLock+Tab` | Next window of the same app |
+| `CapsLock+W` | Pick from the windows on the monitor under the pointer |
+| `CapsLock+S` / `CapsLock+Shift+S` | Swap this window with the other monitor's front window / swap the two screens |
+| `CapsLock+D` | Minimise everything on this monitor (again: bring it back) |
+| `CapsLock+R` | Bring off-screen windows back |
+| `CapsLock+Space` | Move the pointer to the other monitor |
+| `CapsLock+X` | Keep the pointer on this monitor (again: free it) |
+| `CapsLock+P` | Screenshot of the monitor under the pointer: copied, and saved to Pictures\Screenshots |
+| `CapsLock+F` | Show the keyboard's Fn key shortcuts at the mouse pointer (also in the tray's right-click menu) |
+| `Win+B` | Chrome: bring it to the front (press again for its next window), or start it. If it's already in front with one window, a message says so |
+| `Win+T` | Windows Terminal, the same way |
+| type `;date` | Replaced by today's date (`21-12-2026`) |
+
+NumLock always stays on. CapsLock and ScrollLock always stay off. They still work in the shortcuts above.
+
+`Win+B` and `Win+T` replace Windows' own uses of those keys (focus the system tray, cycle the taskbar). `Win+C` is free for a program of your choice; see the commented-out line in `keys.ini`.
+
+## Changing shortcuts: no code needed
+
+1. Right-click the tray icon, then choose **Open settings**. `keys.ini` opens in Notepad.
+2. Add or change a line in `[keys]`:
+   ```ini
+   Win+N   = run   notepad.exe   ; Notepad
+   ```
+   The shortcut goes on the left of `=`, then an action and its arguments. Text after ` ;` is what the tray list shows.
+3. Save, then right-click the tray icon and choose **Reload settings**. Any line SuperHotKey can't understand is reported with its line number; the other lines still work.
+
+### Shortcut names
+
+Modifiers: `Ctrl`, `Shift`, `Alt`, `Win`, and `Caps` (CapsLock held down). Join them with `+`: `Win+Shift+F12`, `Caps+H`.
+
+Keys: `A`–`Z`, `0`–`9`, `F1`–`F24`, `` ` `` (or `Backtick`), `-` `=` `[` `]` `\` `;` `'` `,` `.` `/` (or `Minus`, `Equals`, `LBracket`, `RBracket`, `Backslash`, `Semicolon`, `Quote`, `Comma`, `Period`, `Slash`), `Esc`, `Enter`, `Tab`, `Space`, `Backspace`, `Delete`, `Insert`, `Home`, `End`, `PgUp`, `PgDn`, `Left`, `Right`, `Up`, `Down`, `CapsLock`, `NumLock`, `ScrollLock`, `PrintScreen`, `Pause`, `AppsKey`, `Numpad0`–`Numpad9`, `NumpadAdd`, `NumpadSub`, `NumpadMult`, `NumpadDiv`, `NumpadDot`, `Volume_Up`, `Volume_Down`, `Volume_Mute`, `Media_Play_Pause`, `Media_Next`, `Media_Prev`, `Media_Stop`, `Browser_Back`, `Browser_Forward`, `Browser_Refresh`, `Browser_Home`. For any other key, use its virtual-key code in hex: `vkE8`.
+
+A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For example, `` ` `` no longer types; `` Ctrl+` `` still reaches your apps, because it isn't listed.
+
+### Actions
+
+| Action | Arguments | Example |
+|---|---|---|
+| `send` | a key or combination | `send Volume_Down`, `send Ctrl+Shift+Esc` |
+| `remap` | a key; held as long as the shortcut is held, and Shift/Ctrl pass through | `remap Left` |
+| `type` | text; `{date:FORMAT}`, `{enter}`, `{tab}` are replaced | `type ₹`, `type {date:dd MMM yyyy}` |
+| `run` | a program, file, folder or URL (quote paths with spaces), then arguments | `run "C:\Tools\app.exe" --flag`, `run https://example.com` |
+| `app` | process name, then the program to start | `app chrome "C:\...\chrome.exe"` |
+| `mouse_key` | `left` or `right` | `mouse_key left` |
+| `case_menu` | none | |
+| `paste_plain` | none | |
+| `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
+| `topmost`, `next_monitor`, `keep_awake` | none | |
+| `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
+| `keep_awake` | nothing (on/off), or minutes | `keep_awake 30` |
+| `paste_menu`, `window_hopper`, `monitor_windows`, `rescue_windows`, `minimize_monitor`, `jump_pointer`, `lock_pointer` | none | |
+| `color_picker` | optional `hex` (default) or `rgb` | `color_picker rgb` |
+| `swap_windows` | nothing, or `all` | `swap_windows all` |
+| `screenshot_monitor` | optional folder to save to | `screenshot_monitor "D:\Shots"` |
+
+**Chords:** modifiers plus two keys held together, e.g. `Caps+A+H`: hold CapsLock and A, then press H. When A has chords, `Caps+A` on its own runs when you let go of A without pressing a second key. Press the first key (A) before the second; if H lands first, it does its own thing (here: Left arrow).
+
+**App-only shortcuts:** put lines in a `[keys: PROCESS_NAME]` section (e.g. `[keys: chrome]`). They work only while that app is in front, and win over the same shortcut in `[keys]`.
+
+**Always-on-top frame:** windows pinned with `topmost` get a coloured frame; set `topmost_border = #RRGGBB` or `off` in `[settings]`.
+| `sleep`, `pause`, `reload` | none | |
+
+The process name for `app` is the program's file name without `.exe`, as Task Manager's Details tab shows it (e.g. `chrome`, `WindowsTerminal`, `notepad`).
+
+`{date:FORMAT}` uses .NET date formats: `dd-MM-yyyy` → 21-12-2026, `dd MMM yyyy` → 21 Dec 2026, `HH:mm` → 09:05.
+
+### Snippets
+
+In `[snippets]`, each line is a trigger in quotes, then the text to type in its place:
+
+```ini
+";date"  = {date:dd-MM-yyyy}
+";addr"  = 12 Example Road{enter}Example Town
+```
+
+The trigger fires as soon as its last character is typed (no space needed), so start triggers with a character you don't otherwise type that way, such as `;`. Snippets don't fire while Ctrl, Alt or Win is held. If you click somewhere else mid-trigger and then finish it, the wrong characters may be deleted; just type it again.
+
+### Reference lists
+
+A `[list: NAME]` section holds any list you want at hand, such as a keyboard's Fn keys. Bind it with `show_list NAME` and it pops up at the mouse pointer, laid out like the tray list; it also appears in the tray icon's right-click menu. Everything after `=` is shown as written (a ` ;` there is not a comment).
+
+```ini
+[list: Fn keys Shortcuts]
+; a line without "=" starts a new group
+Locks and special keys
+Fn + I        = ScrollLock
+Fn + Delete   = Insert
+```
+
+### Settings
+
+```ini
+[settings]
+numlock     = on      ; on, off, or free (leave the key alone)
+capslock    = off     ; off also makes CapsLock the Caps modifier; free gives CapsLock back
+scrolllock  = off
+caps_tap_ms = 500     ; a CapsLock press shorter than this counts as a tap (0 = any length)
+```
+
+## Adding a new kind of action (code)
+
+1. In `src/Actions.cs`, add a `Register("name", "usage", ...)` block in the `Actions` constructor. Copy a similar one. The run function is called on the keyboard-hook thread, so it must only queue work: `h.Post(...)` for sending keys or mouse clicks, `h.Ui(...)` for anything else (clipboard, windows, programs).
+2. Add a `Validate` function if the action takes arguments.
+3. Run `build.bat` (exit SuperHotKey first: Windows won't let a running exe be replaced), then start `SuperHotKey.exe`.
+
+## Building
+
+No install needed: `build.bat` uses the C# compiler that comes with Windows (.NET Framework 4.8). That compiler only understands C# 5, so don't use `$"..."` strings, `?.`, `=>` members, `nameof` or tuples.
+
+- `build.bat` builds `SuperHotKey.exe`.
+- `build.bat test` builds and runs the automated tests (text changes, `keys.ini` parsing, shortcut lookup).
+
+`keys.ini` is also built into the exe: if the file next to the exe is missing, SuperHotKey writes it out again.
+
+Problems are logged to `SuperHotKey.log` next to the exe.
+
+## Notes
+
+- **Admin windows:** Windows doesn't pass keys to a normal program while an admin window (Task Manager, an elevated terminal) is in front, so SuperHotKey's shortcuts don't work there. If you need them there for a while, exit SuperHotKey and start it with right-click → Run as administrator; programs it then starts (Win+B, Win+T, Google, Open settings) still open with normal rights, and if that isn't possible they aren't started at all. Keep admin runs short: this folder can be changed without admin rights, so anything run as admin from it trusts files any program of yours could have altered.
+- **Keyboard without a ScrollLock key (the compact keyboard):** its ScrollLock is **Fn + I**, a real key press, so `Win+ScrollLock` is **Win + Fn + I**. `Win+NumLock` does the same and is easier to reach. (Checked 2026-12-21.)
+- **Sleep** may hibernate instead if hibernation is enabled on the PC (the AutoHotkey script behaved the same).
+- Keys sent by other programs (including AutoHotkey, remote-control tools and the on-screen keyboard) are ignored on purpose.
+
+## Manual test checklist
+
+Automated tests can't press real keys, so check these by hand after a change. **Exit both AutoHotkey tray icons first**, otherwise both programs react to the same keys.
+
+- [ ] Hold `` ` `` and drag a window or select text; a quick tap clicks; a quick double-tap double-clicks (e.g. opens a file).
+- [ ] Hold `Shift+`` ` `` for a right-click menu.
+- [ ] `CapsLock+`` ` `` types `` ` ``, `CapsLock+Shift+`` ` `` types `~`. `` Ctrl+` `` still works in apps that use it.
+- [ ] `Win+F5` / `Win+F6` change the volume, and the Start menu does **not** open when Win is released.
+- [ ] `Alt+Q` types ₹ in Notepad and in a browser; holding Alt and pressing Q twice types ₹₹; the menu bar doesn't activate.
+- [ ] NumLock, CapsLock and ScrollLock presses don't change their lights.
+- [ ] Tapping CapsLock is Esc (e.g. closes a dialog); holding it and pressing H/J/K/L moves the cursor; with Shift held too it selects.
+- [ ] `Ctrl+CapsLock` on selected text in Notepad and in a browser: each menu entry works, and the clipboard holds what it held before.
+- [ ] `CapsLock+V` pastes formatted text as plain text; `CapsLock+G` searches the selection.
+- [ ] `CapsLock+T` keeps a window on top (a message confirms); again turns it off.
+- [ ] `CapsLock+M` moves a window, including a maximised one, to the other monitor.
+- [ ] `CapsLock+A` shows the amber dot; again removes it.
+- [ ] `Win+B` / `Win+T` start Chrome / Terminal, bring them to the front, and cycle their windows.
+- [ ] Typing `;date` gives today's date.
+- [ ] `CapsLock+A` toggles keep-awake; `CapsLock+A+H` shows "until HH:MM (30 min)" and the tray menu says "Keep awake (until HH:MM)"; it turns itself off then.
+- [ ] `CapsLock+Shift+V` with copied text: ticking stays open and the top line previews; e.g. remove hard returns + remove blank lines + numbered list gives one numbered line per paragraph; the clipboard keeps the original text.
+- [ ] `CapsLock+G` and `Ctrl+CapsLock` work right after a `CapsLock+V` paste (that order used to fail).
+- [ ] `CapsLock+C` over a coloured area shows a swatch and copies `#RRGGBB`.
+- [ ] `CapsLock+Tab` cycles Chrome windows; `CapsLock+W` lists the windows on the monitor under the pointer and switches to the one picked.
+- [ ] `CapsLock+S` / `Shift+S` swap windows between the 4K and the portrait screen at sensible sizes; maximised windows stay maximised.
+- [ ] `CapsLock+D` empties the monitor under the pointer; pressing again brings the windows back.
+- [ ] `CapsLock+Space` jumps the pointer across; `CapsLock+X` keeps it on one monitor until pressed again (also after switching windows).
+- [ ] `CapsLock+P` copies the monitor under the pointer and saves a PNG in Pictures\Screenshots.
+- [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
+- [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.
+- [ ] Left-click on the tray icon lists every shortcut. Edit `keys.ini` (add a line with a mistake), choose Reload: the mistake is reported with its line number and the rest works.
+- [ ] `Win+Shift+F12` sleeps the PC (last, as it ends the session).
+- [ ] Afterwards, restart AutoHotkey by double-clicking the two shortcuts in the Startup folder, unless SuperHotKey has replaced it.

@@ -1,0 +1,455 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace SuperHotKey
+{
+    internal enum Phase { Down, Repeat, Up }
+
+    // What an action needs from the running app. Implemented by TrayApp.
+    internal interface IHost
+    {
+        void Post(Action work);   // run on the input thread (in order, never blocked by the UI)
+        void Ui(Action work);     // run on the UI thread
+        void TogglePause();       // UI thread only
+        void Reload();            // UI thread only
+        void KeepAwake(int minutes); // UI thread only. 0 = on/off; otherwise on for that many minutes
+        void ShowPopup(ContextMenuStrip menu); // UI thread only: show a menu at the mouse pointer
+        void ShowInfoList(string name);       // UI thread only: show a [list: NAME] section at the mouse pointer
+    }
+
+    internal sealed class ActionDef
+    {
+        public string Name;
+        public string Usage;          // shown in README and in error messages
+        public bool Repeats;          // run again on key auto-repeat
+        public bool Wildcard;         // also fires when extra Ctrl/Shift/Alt/Win are held (Caps combos only)
+        public bool WorksWhilePaused;
+        public Func<Binding, string> Validate;    // returns an error, or null; may fill Binding.Data
+        public Action<IHost, Binding, Phase> Run;  // called on the hook thread: must only queue work
+    }
+
+    // The action table: name -> what it does. To add an action, add one Register call below.
+    internal static class Actions
+    {
+        private static readonly Dictionary<string, ActionDef> table = new Dictionary<string, ActionDef>();
+
+        public static ActionDef Get(string name)
+        {
+            ActionDef d;
+            return table.TryGetValue(name, out d) ? d : null;
+        }
+
+        public static IEnumerable<ActionDef> All { get { return table.Values; } }
+
+        private static ActionDef Register(string name, string usage, Action<IHost, Binding, Phase> run)
+        {
+            ActionDef d = new ActionDef();
+            d.Name = name;
+            d.Usage = usage;
+            d.Run = run;
+            table[name] = d;
+            return d;
+        }
+
+        static Actions()
+        {
+            ActionDef d;
+
+            // mouse_key left|right: hold the key to hold the mouse button.
+            d = Register("mouse_key", "mouse_key left|right", delegate(IHost h, Binding b, Phase p)
+            {
+                bool right = (bool)b.Data;
+                if (p == Phase.Down) h.Post(delegate { Input.MouseButton(right, true); });
+                else if (p == Phase.Up) h.Post(delegate { Input.MouseButton(right, false); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                string a = b.Args.ToLowerInvariant();
+                if (a == "left") { b.Data = false; return null; }
+                if (a == "right") { b.Data = true; return null; }
+                return "expected left or right";
+            };
+
+            // send COMBO: press a key or combination, e.g. Volume_Down or Ctrl+Shift+Esc.
+            d = Register("send", "send KEY  (a key or combo such as Volume_Down or Ctrl+Shift+Esc)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Up) return;
+                int[] k = (int[])b.Data;
+                h.Post(delegate { Input.SendCombo(k[0], k[1]); });
+            });
+            d.Repeats = true;
+            d.Validate = delegate(Binding b)
+            {
+                int vk, mods;
+                string err = KeyNames.TryParseCombo(b.Args, false, out vk, out mods);
+                if (err != null) return err;
+                b.Data = new int[] { vk, mods };
+                return null;
+            };
+
+            // remap KEY: the combo acts as KEY, held for as long as it is held. Extra modifiers pass through.
+            d = Register("remap", "remap KEY  (e.g. remap Left: Caps+Shift+H then selects to the left)", delegate(IHost h, Binding b, Phase p)
+            {
+                int vk = (int)b.Data;
+                if (p == Phase.Up) h.Post(delegate { Input.Key(vk, false); });
+                else h.Post(delegate { Input.Key(vk, true); });
+            });
+            d.Repeats = true;
+            d.Wildcard = true;
+            d.Validate = delegate(Binding b)
+            {
+                int vk;
+                if (!KeyNames.TryParseKey(b.Args, out vk)) return string.Format("unknown key '{0}'", b.Args);
+                b.Data = vk;
+                return null;
+            };
+
+            // type TEXT: types the text. {date:FORMAT}, {enter} and {tab} are replaced.
+            d = Register("type", "type TEXT  ({date:FORMAT}, {enter} and {tab} are replaced)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                string text = TextTemplate.Expand(b.Args, DateTime.Now);
+                h.Post(delegate { Input.TypeText(text); });
+            });
+            d.Validate = delegate(Binding b) { return b.Args.Length == 0 ? "missing text" : null; };
+
+            d = Register("sleep", "sleep", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                // Give the user a moment to let go of the keys, then sleep on a worker thread
+                // (SetSuspendState only returns after the PC wakes up).
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    Thread.Sleep(400);
+                    if (!Native.SetSuspendState(false, false, false))
+                        Log.Write("SetSuspendState failed, error " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                });
+            });
+            d.Validate = NoArgs;
+
+            d = Register("pause", "pause  (pause or resume all other shortcuts)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(h.TogglePause);
+            });
+            d.WorksWhilePaused = true;
+            d.Validate = NoArgs;
+
+            d = Register("reload", "reload  (re-read keys.ini)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(h.Reload);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("case_menu", "case_menu  (change case of the selected text)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { CaseMenu.Show(h); });
+            });
+            d.Validate = NoArgs;
+
+            // run TARGET [ARGS]: start a program, document, folder or URL.
+            d = Register("run", "run TARGET [ARGUMENTS]  (a program, file, folder or URL; use quotes around paths with spaces)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                List<string> a = (List<string>)b.Data;
+                h.Ui(delegate { WindowTools.Start(a[0], JoinArgs(a, 1)); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                List<string> a = Config.SplitArgs(b.Args);
+                if (a.Count == 0) return "missing program, file or URL";
+                b.Data = a;
+                return null;
+            };
+
+            // app PROCESS TARGET [ARGS]: focus the app's window if it's running (again: next window), else start it.
+            d = Register("app", "app PROCESS_NAME TARGET [ARGUMENTS]  (focus the app if it's open, otherwise start it)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                List<string> a = (List<string>)b.Data;
+                h.Ui(delegate { WindowTools.FocusOrStart(a[0], a[1], JoinArgs(a, 2)); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                List<string> a = Config.SplitArgs(b.Args);
+                if (a.Count < 2) return "expected a process name and a program to start, e.g. app chrome \"C:\\...\\chrome.exe\"";
+                if (a[0].EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) a[0] = a[0].Substring(0, a[0].Length - 4);
+                b.Data = a;
+                return null;
+            };
+
+            d = Register("paste_plain", "paste_plain  (paste the clipboard as plain text)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(ClipTools.PastePlain);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("google", "google [URL]  (search the selected text; URL defaults to Google, {q} marks where the text goes)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                string url = b.Args.Length > 0 ? b.Args : "https://www.google.com/search?q={q}";
+                h.Ui(delegate { ClipTools.SearchSelection(url); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                if (b.Args.Length > 0 && b.Args.IndexOf("{q}", StringComparison.Ordinal) < 0) return "the URL needs {q} where the text goes";
+                return null;
+            };
+
+            d = Register("topmost", "topmost  (toggle always-on-top for the active window)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.ToggleTopmost);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("next_monitor", "next_monitor  (move the active window to the next monitor)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.MoveToNextMonitor);
+            });
+            d.Validate = NoArgs;
+
+            // show_list NAME: shows the [list: NAME] section of keys.ini at the mouse pointer.
+            d = Register("show_list", "show_list NAME  (show the [list: NAME] section, e.g. a keyboard's Fn keys)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                string name = b.Args;
+                h.Ui(delegate { h.ShowInfoList(name); });
+            });
+            d.Validate = delegate(Binding b) { return b.Args.Length == 0 ? "missing list name" : null; };
+
+            d = Register("keep_awake", "keep_awake [MINUTES]  (no number: on/off; a number: on for that many minutes)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                int minutes = (int)b.Data;
+                h.Ui(delegate { h.KeepAwake(minutes); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                int minutes = 0;
+                if (b.Args.Length > 0 && (!int.TryParse(b.Args, out minutes) || minutes < 1 || minutes > 7 * 24 * 60))
+                    return "expected a number of minutes (1 to 10080), or nothing for on/off";
+                b.Data = minutes;
+                return null;
+            };
+
+            d = Register("window_hopper", "window_hopper  (next window of the app in front)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.HopWithinApp);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("monitor_windows", "monitor_windows  (menu of the windows on the monitor under the pointer)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { WindowTools.ShowMonitorWindows(h); });
+            });
+            d.Validate = NoArgs;
+
+            d = Register("paste_menu", "paste_menu  (paste the clipboard text in a chosen format)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { PasteMenu.Show(h); });
+            });
+            d.Validate = NoArgs;
+
+            d = Register("color_picker", "color_picker [hex|rgb]  (copy the colour under the pointer)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                string format = b.Args;
+                h.Ui(delegate { ColorPicker.Pick(format); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                string a = b.Args.ToLowerInvariant();
+                return a.Length == 0 || a == "hex" || a == "rgb" ? null : "expected hex or rgb";
+            };
+
+            d = Register("rescue_windows", "rescue_windows  (bring windows that are off screen back)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.RescueWindows);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("minimize_monitor", "minimize_monitor  (minimise all windows on the monitor under the pointer; again restores them)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.MinimizeMonitor);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("jump_pointer", "jump_pointer  (move the pointer to the other monitor)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.JumpPointer);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("swap_windows", "swap_windows [all]  (swap the active window with the front one on the other monitor; all: swap the screens)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                bool all = (bool)b.Data;
+                h.Ui(delegate { WindowTools.Swap(all); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                string a = b.Args.ToLowerInvariant();
+                if (a.Length == 0) { b.Data = false; return null; }
+                if (a == "all") { b.Data = true; return null; }
+                return "expected nothing, or all";
+            };
+
+            d = Register("screenshot_monitor", "screenshot_monitor [FOLDER]  (copy the monitor under the pointer; also save it to FOLDER)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                string folder = b.Args.Trim('"');
+                h.Ui(delegate { WindowTools.ScreenshotMonitor(folder); });
+            });
+
+            d = Register("lock_pointer", "lock_pointer  (keep the pointer on its monitor; again to free it)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(WindowTools.ToggleLockPointer);
+            });
+            d.Validate = NoArgs;
+        }
+
+        private static string NoArgs(Binding b)
+        {
+            return b.Args.Length == 0 ? null : "takes no arguments";
+        }
+
+        private static string JoinArgs(List<string> a, int from)
+        {
+            List<string> parts = new List<string>();
+            for (int i = from; i < a.Count; i++)
+            {
+                string s = a[i];
+                parts.Add(s.IndexOf(' ') >= 0 ? "\"" + s + "\"" : s);
+            }
+            return string.Join(" ", parts.ToArray());
+        }
+    }
+
+    // Bindings of one scope (all apps, or one app), indexed for the hook.
+    internal sealed class KeyTable
+    {
+        public readonly Dictionary<int, Binding> Keys = new Dictionary<int, Binding>();
+        public readonly Dictionary<int, Binding> Chords = new Dictionary<int, Binding>();
+        public readonly HashSet<int> Leaders = new HashSet<int>();   // MakeKey(first chord key, mods)
+
+        public void Add(Binding b)
+        {
+            if (b.ChordVk != 0)
+            {
+                Chords[KeyMap.MakeChordKey(b.ChordVk, b.Vk, b.Mods)] = b;
+                Leaders.Add(KeyMap.MakeKey(b.ChordVk, b.Mods));
+            }
+            else Keys[KeyMap.MakeKey(b.Vk, b.Mods)] = b;
+        }
+
+        public Binding Find(int vk, int mods)
+        {
+            Binding b;
+            if (Keys.TryGetValue(KeyMap.MakeKey(vk, mods), out b)) return b;
+            // Caps+Shift+H finds "Caps+H = remap Left", so Shift+Left reaches the app.
+            if ((mods & Mods.Caps) != 0 && mods != Mods.Caps
+                && Keys.TryGetValue(KeyMap.MakeKey(vk, Mods.Caps), out b) && b.Def.Wildcard)
+                return b;
+            return null;
+        }
+    }
+
+    // The bindings of one Config, indexed for the hook. Immutable once built.
+    internal sealed class KeyMap
+    {
+        private readonly KeyTable global = new KeyTable();
+        private readonly Dictionary<string, KeyTable> apps = new Dictionary<string, KeyTable>(StringComparer.OrdinalIgnoreCase);
+        public readonly Config Config;
+        public readonly bool CapsLayer;       // CapsLock is taken over as the Caps modifier
+        public readonly Binding CapsTap;      // the plain "CapsLock = ..." line: runs when CapsLock is tapped
+        public readonly Snippet[] Snippets;
+
+        public static int MakeKey(int vk, int mods)
+        {
+            return (mods << 8) | (vk & 0xFF);
+        }
+
+        public static int MakeChordKey(int chordVk, int vk, int mods)
+        {
+            return ((chordVk & 0xFF) << 16) | MakeKey(vk, mods);
+        }
+
+        // True if some shortcuts only work in one app (the hook then looks up the app in front).
+        public bool HasAppKeys
+        {
+            get { return apps.Count > 0; }
+        }
+
+        public KeyMap(Config c)
+        {
+            Config = c;
+            CapsLayer = c.CapsLock != LockMode.Free;
+            foreach (Binding b in c.Bindings)
+            {
+                if (b.App == null && CapsLayer && b.Vk == VK.Capital && b.Mods == 0 && b.ChordVk == 0)
+                {
+                    CapsTap = b;
+                    continue;
+                }
+                KeyTable t = global;
+                if (b.App != null && !apps.TryGetValue(b.App, out t))
+                {
+                    t = new KeyTable();
+                    apps[b.App] = t;
+                }
+                t.Add(b);
+            }
+            Snippets = c.Snippets.ToArray();
+        }
+
+        private KeyTable AppTable(string app)
+        {
+            KeyTable t;
+            if (app != null && apps.TryGetValue(app, out t)) return t;
+            return null;
+        }
+
+        private static Binding Allowed(Binding b, bool paused)
+        {
+            if (b != null && paused && !b.Def.WorksWhilePaused) return null;
+            return b;
+        }
+
+        public Binding Find(int vk, int mods, bool paused)
+        {
+            return Find(vk, mods, paused, null);
+        }
+
+        // The binding for a key press, or null if the key should do its normal thing.
+        // A shortcut for the app in front wins over one for all apps.
+        public Binding Find(int vk, int mods, bool paused, string app)
+        {
+            KeyTable t = AppTable(app);
+            Binding b = t != null ? t.Find(vk, mods) : null;
+            if (b == null) b = global.Find(vk, mods);
+            return Allowed(b, paused);
+        }
+
+        // Does pressing this key (with these modifiers) start a chord?
+        public bool IsChordStart(int vk, int mods, bool paused, string app)
+        {
+            if (paused) return false;
+            int key = MakeKey(vk, mods);
+            KeyTable t = AppTable(app);
+            return (t != null && t.Leaders.Contains(key)) || global.Leaders.Contains(key);
+        }
+
+        public Binding FindChord(int chordVk, int vk, int mods, bool paused, string app)
+        {
+            int key = MakeChordKey(chordVk, vk, mods);
+            Binding b = null;
+            KeyTable t = AppTable(app);
+            if (t != null) t.Chords.TryGetValue(key, out b);
+            if (b == null) global.Chords.TryGetValue(key, out b);
+            return Allowed(b, paused);
+        }
+    }
+}
