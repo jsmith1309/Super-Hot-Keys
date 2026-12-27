@@ -230,6 +230,12 @@ SuperHotKey then moves each monitor gently between its day and night settings. T
 
 If you move a slider or press a brightness shortcut, your change stays until the next step of the schedule (for example until night begins), then the schedule takes over again.
 
+**Full-screen games and videos**
+
+To see games and videos in their real colours, press Caps+B, tick **No warmth or dimming on that monitor** under *Full-screen games and videos*, choose the brightness you want for them, and click **Save**.
+
+From then on, about two seconds after something goes full screen, that monitor gets neutral colours and the brightness you chose. The other monitor goes on as always. When you leave full screen, warmth and brightness go back to what they were. If you change either while watching, that change lasts until you leave full screen.
+
 **Good to know**
 - **Other screen-tint apps:** quit any other app that tints the screen, and leave Windows' Night light off, while you use warmth here. Otherwise they keep undoing each other. The panel warns you if a known one is running.
 - **Sunrise and sunset:** to follow sunrise and sunset instead of fixed times, write `schedule = sun LATITUDE LONGITUDE` in the `[display]` section of `keys.ini` (e.g. `sun 51.51 -0.13` for London). It's worked out on your PC; no internet needed.

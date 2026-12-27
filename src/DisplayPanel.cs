@@ -106,6 +106,7 @@ namespace SuperHotKey
             using (new DpiScope()) displays = Displays.All();
             foreach (Display d in displays) root.Controls.Add(MonitorBox(d));
             root.Controls.Add(ScheduleBox());
+            root.Controls.Add(FullScreenBox());
 
             KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
             Deactivate += delegate { Close(); };
@@ -253,6 +254,43 @@ namespace SuperHotKey
             status.ForeColor = SystemColors.GrayText;
             status.Text = DisplayScheduler.Current != null ? DisplayScheduler.Current.Status() : "";
             f.Controls.Add(status);
+            return box;
+        }
+
+        private Control FullScreenBox()
+        {
+            GroupBox box = new GroupBox();
+            box.Text = "Full-screen games and videos";
+            box.AutoSize = true;
+            box.Padding = new Padding(8, 4, 8, 8);
+            FlowLayoutPanel row = new FlowLayoutPanel();
+            row.AutoSize = true;
+            row.Dock = DockStyle.Fill;
+            box.Controls.Add(row);
+
+            CheckBox on = new CheckBox();
+            on.Text = "No warmth or dimming on that monitor";
+            on.AutoSize = true;
+            on.Checked = config.FullScreenBrightness >= 0;
+            NumericUpDown bright = new NumericUpDown();
+            bright.Minimum = 0;
+            bright.Maximum = 100;
+            bright.Increment = 5;
+            bright.Width = Ui.Px(55);
+            bright.Value = on.Checked ? config.FullScreenBrightness : 100;
+            bright.Enabled = on.Checked;
+            on.CheckedChanged += delegate { bright.Enabled = on.Checked; };
+            row.Controls.Add(on);
+            row.Controls.Add(Caption("Brightness"));
+            row.Controls.Add(bright);
+            row.Controls.Add(Caption("%"));
+            row.Controls.Add(Button("Save", delegate
+            {
+                if (!TrayApp.SaveSetting("display", "full_screen", on.Checked ? (int)bright.Value + "%" : "off")) return;
+                host.Reload();
+                TrayApp.Notify(on.Checked ? "Full-screen games and videos: no warmth, brightness " + (int)bright.Value + "%" : "Full-screen games and videos: same as always");
+                Close();
+            }));
             return box;
         }
 

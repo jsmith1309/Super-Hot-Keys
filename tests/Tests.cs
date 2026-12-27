@@ -34,6 +34,7 @@ namespace SuperHotKey.Tests
             Run("eye breaks", EyeBreakTests);
             Run("keys held and missed", HeldKeys);
             Run("snap slots", SnapSlots);
+            Run("full-screen games and videos", FullScreenTests);
             Run("text templates", Templates);
             Run("argument splitting", ArgSplitting);
             Run("Windows API declarations", ApiDeclarations);
@@ -469,6 +470,122 @@ namespace SuperHotKey.Tests
             Eq(2, c.Bindings.Count, "slot and back accepted");
             Eq(1, c.Errors.Count, "unknown slot reported");
             True(c.Bindings[0].Data is SnapSlot && c.Bindings[1].Data == null, "back has no slot");
+        }
+
+        private static readonly List<string> sent = new List<string>();
+
+        private static string Sent()
+        {
+            string s = string.Join(" ", sent.ToArray());
+            sent.Clear();
+            return s;
+        }
+
+        // Two monitors, nothing sent to real ones. Day and night are the same, so the time doesn't matter.
+        private static void FullScreenTests()
+        {
+            Eq(-1, Config.Parse("[display]\n").FullScreenBrightness, "off unless set");
+            Eq(100, Config.Parse("[display]\nfull_screen = on\n").FullScreenBrightness, "on = 100%");
+            Eq(80, Config.Parse("[display]\nfull_screen = 80%  ; comment\n").FullScreenBrightness, "a brightness");
+            Eq(-1, Config.Parse("[display]\nfull_screen = 80%\nfull_screen = OFF\n").FullScreenBrightness, "off");
+            foreach (string bad in new[] { "101%", "-5", "bright", "100% 6500K" })
+                Eq(1, Config.Parse("[display]\nfull_screen = " + bad + "\n").Errors.Count, "reported: " + bad);
+
+            Native.RECT screen = Rect(3840, 0, 4920, 1920);
+            True(FullScreen.Covers(screen, screen), "exactly the monitor");
+            True(FullScreen.Covers(Rect(0, 0, 4920, 2160), screen), "both monitors");
+            True(!FullScreen.Covers(Rect(3840, 0, 4920, 1889), screen), "taskbar still showing");
+
+            const string Times = "[display]\nschedule = 07:00 21:00\n";
+            const string Profiles = "[display: Monitor 1]\nday = 30% 3000K\nnight = 30% 3000K\n[display: Monitor 2]\nday = 40% 4000K\nnight = 40% 4000K\n";
+            Display one = new Display(), two = new Display();
+            one.Handle = new IntPtr(1); one.Number = 1; one.DevicePath = "test-one";
+            two.Handle = new IntPtr(2); two.Number = 2; two.DevicePath = "test-two";
+            Dictionary<IntPtr, string> full = new Dictionary<IntPtr, string>();
+            DisplayScheduler real = DisplayScheduler.Current;
+            DisplayScheduler s = new DisplayScheduler();
+            s.DisplaysNow = delegate { return new List<Display> { one, two }; };
+            s.FindFullScreen = delegate { return full; };
+            s.SendBrightness = delegate(Display d, int pct) { sent.Add(d.Number + ":" + pct + "%"); };
+            s.SendWarmth = delegate(Display d, int k) { sent.Add(d.Number + ":" + k + "K"); };
+            Action look = delegate { s.WatchFullScreen(); s.WatchFullScreen(); };
+
+            s.Apply(Config.Parse(Times + Profiles));
+            Eq("1:30% 1:3000K 2:40% 2:4000K", Sent(), "the schedule");
+            full[two.Handle] = "video";
+            look();
+            Eq("", Sent(), "option off: nothing changes");
+
+            s.Apply(Config.Parse(Times + "full_screen = 100%\n" + Profiles));
+            Sent();
+            s.WatchFullScreen();
+            Eq("", Sent(), "one look isn't enough");
+            s.WatchFullScreen();
+            Eq("2:100% 2:6500K", Sent(), "full screen on monitor 2: only that one");
+            True(s.Status().EndsWith("Paused on Monitor 2 (full screen)"), "the panel says so: " + s.Status());
+            look();
+            s.Tick();
+            Eq("1:3000K", Sent(), "meanwhile the other one goes on as always");
+            s.DisplaysChanged();
+            Eq("1:30% 1:3000K", Sent(), "a game changed the resolution");
+            full.Clear();
+            s.WatchFullScreen();
+            full[two.Handle] = "video";
+            look();
+            Eq("", Sent(), "a moment without it changes nothing");
+            full.Clear();
+            look();
+            Eq("1:3000K 2:40% 2:4000K", Sent(), "over: back to the schedule");
+
+            // Changed by hand before and during.
+            s.ManualBrightness(two.Id, 55);
+            s.ManualWarmth(two.Id, 5000);
+            full[two.Handle] = "video";
+            look();
+            Eq("2:100% 2:6500K", Sent(), "after a manual change too");
+            s.ManualBrightness(two.Id, 70);
+            s.ManualWarmth(two.Id, 6000);
+            s.Tick();
+            Eq("1:3000K", Sent(), "a change during the video is left alone");
+            full.Clear();
+            look();
+            Eq("2:55% 1:3000K 2:5000K", Sent(), "over: back to the manual values from before");
+
+            // The option is turned off, or changed, during a video.
+            full[one.Handle] = "game";
+            look();
+            Eq("1:100% 1:6500K", Sent(), "monitor 1");
+            s.Apply(Config.Parse(Times + "full_screen = 80%\n" + Profiles));
+            Eq("1:30% 1:3000K 2:5000K", Sent(), "other brightness: normal first");
+            look();
+            Eq("1:80% 1:6500K", Sent(), "then the new one");
+            s.Apply(Config.Parse(Times + Profiles));
+            Eq("1:30% 1:3000K 2:5000K", Sent(), "option off: back at once");
+            look();
+            Eq("", Sent(), "and it stays off");
+            full.Clear();
+
+            // No schedule, nothing changed by hand: there's nothing to turn off.
+            s = new DisplayScheduler();
+            s.DisplaysNow = delegate { return new List<Display> { one }; };
+            s.FindFullScreen = delegate { return full; };
+            s.SendBrightness = delegate(Display d, int pct) { sent.Add(d.Number + ":" + pct + "%"); };
+            s.SendWarmth = delegate(Display d, int k) { sent.Add(d.Number + ":" + k + "K"); };
+            s.Apply(Config.Parse("[display]\nfull_screen = 100%\n"));
+            full[one.Handle] = "game";
+            look();
+            s.ManualBrightness(one.Id, 60);
+            full.Clear();
+            look();
+            Eq("", Sent(), "no schedule: left alone");
+
+            // Quitting during a video.
+            full[one.Handle] = "game";
+            look();
+            Eq("1:100%", Sent(), "manual brightness without a schedule");
+            s.Stop();
+            Eq("1:60%", Sent(), "quit: brightness as before");
+            DisplayScheduler.Current = real;
         }
 
         // Takes the hook's work without doing it: no real keys are sent.

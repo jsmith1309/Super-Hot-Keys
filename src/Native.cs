@@ -245,9 +245,11 @@ namespace SuperHotKey
         public const int GWL_EXSTYLE = -20;
         public const int GWL_STYLE = -16;
         public const long WS_THICKFRAME = 0x00040000;   // can be resized
+        public const long WS_CAPTION = 0x00C00000;      // has a title bar (both bits)
         public const long WS_MAXIMIZEBOX = 0x00010000;
         public const long WS_EX_TOPMOST = 0x00000008;
         public const long WS_EX_TOOLWINDOW = 0x00000080;
+        public const long WS_EX_TRANSPARENT = 0x00000020; // clicks go through it
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
         private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
@@ -288,6 +290,12 @@ namespace SuperHotKey
 
         [DllImport("user32.dll")]
         public static extern bool IsHungAppWindow(IntPtr hWnd);
+
+        public const int QUNS_BUSY = 2;                    // something is full screen
+        public const int QUNS_RUNNING_D3D_FULL_SCREEN = 3; // a game has the screen to itself
+
+        [DllImport("shell32.dll")]
+        public static extern int SHQueryUserNotificationState(out int state);
 
         [StructLayout(LayoutKind.Sequential)]
         public struct MONITORINFO

@@ -77,6 +77,7 @@ namespace SuperHotKey
         public int FadeMinutes = 30;
         public int DimPercent = 50;
         public int BrightnessStep = 10;
+        public int FullScreenBrightness = -1;                 // for full-screen games and videos, without warmth; -1 = as always
         public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
 
         // [eye_breaks]
@@ -286,6 +287,12 @@ namespace SuperHotKey
                 case "dim":
                     if (int.TryParse(value.TrimEnd('%'), out n) && n >= 5 && n <= 95) DimPercent = n;
                     else Error(lineNo, "dim must be 5% to 95%");
+                    return;
+                case "full_screen":
+                    if (value.Equals("off", StringComparison.OrdinalIgnoreCase)) FullScreenBrightness = -1;
+                    else if (value.Equals("on", StringComparison.OrdinalIgnoreCase)) FullScreenBrightness = 100;
+                    else if (int.TryParse(value.TrimEnd('%'), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n <= 100) FullScreenBrightness = n;
+                    else Error(lineNo, "full_screen should be off, or a brightness like 100%");
                     return;
                 case "brightness_step":
                     if (int.TryParse(value.TrimEnd('%'), out n) && n >= 1 && n <= 50) BrightnessStep = n;

@@ -483,7 +483,8 @@ namespace SuperHotKey
 
     // The day/night schedule (like screen-tint apps): each monitor with a [display: Monitor N] section gets its
     // day and night brightness and warmth, fading between them. A manual change (hotkey or
-    // slider) stays until the next part of the schedule begins. UI thread.
+    // slider) stays until the next part of the schedule begins. With full_screen set, a monitor
+    // showing a game or video full screen has neutral colours and that brightness meanwhile. UI thread.
     internal sealed class DisplayScheduler
     {
         public static DisplayScheduler Current;
@@ -496,18 +497,43 @@ namespace SuperHotKey
         private readonly Dictionary<string, int> appliedBrightness = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> desiredWarmth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        private sealed class FullState
+        {
+            public bool On;
+            public int Different;     // looks in a row that said otherwise
+            public int Before = -1;   // our brightness before; -1 = we hadn't set any, so it's left alone
+            public string Name;
+        }
+
+        private readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer();
+        private readonly Dictionary<string, FullState> fullScreen = new Dictionary<string, FullState>(StringComparer.OrdinalIgnoreCase);
+
+        // Replaced in tests.
+        internal Func<List<Display>> DisplaysNow = delegate { using (new DpiScope()) return Displays.All(); };
+        internal Func<List<Display>, Dictionary<IntPtr, string>> FindFullScreen = delegate(List<Display> all) { using (new DpiScope()) return FullScreen.Find(all); };
+        internal Action<Display, int> SendBrightness = delegate(Display d, int pct) { MonitorControl.SetBrightness(d, pct, null); };
+        internal Action<Display, int> SendWarmth = MonitorControl.SetWarmth;
+
         public DisplayScheduler()
         {
             Current = this;
             timer.Interval = 10000;
             timer.Tick += delegate { Tick(); };
+            watch.Interval = 1000;
+            watch.Tick += delegate { WatchFullScreen(); };
         }
 
         public void Apply(Config c)
         {
             // Another setting changed (eye breaks, wallpaper): manual changes stay.
             bool same = config != null && config.DisplaySettings() == c.DisplaySettings();
+            bool sameFull = config == null || config.FullScreenBrightness == c.FullScreenBrightness;
             config = c;
+            if (!sameFull)
+            {
+                // Back to normal. If it's still on, the next looks apply the new brightness.
+                foreach (Display d in DisplaysNow()) LeaveFullScreen(d);
+            }
             if (!same)
             {
                 appliedBrightness.Clear();
@@ -515,8 +541,70 @@ namespace SuperHotKey
                 brightnessManual.Clear();
                 warmthManual.Clear();
             }
+            watch.Enabled = c.FullScreenBrightness >= 0;
             timer.Start();
             Tick();
+        }
+
+        // Looks once a second. Two looks in a row have to agree: no flicker while windows change places.
+        internal void WatchFullScreen()
+        {
+            if (config == null || config.FullScreenBrightness < 0) return;
+            List<Display> all = DisplaysNow();
+            Dictionary<IntPtr, string> full = FindFullScreen(all);
+            bool left = false;
+            foreach (Display d in all)
+            {
+                FullState s;
+                if (!fullScreen.TryGetValue(d.Id, out s)) fullScreen[d.Id] = s = new FullState();
+                string program;
+                if (full.TryGetValue(d.Handle, out program) == s.On) { s.Different = 0; continue; }
+                if (++s.Different < 2) continue;
+                if (s.On) { LeaveFullScreen(d); left = true; }
+                else EnterFullScreen(d, s, program);
+            }
+            if (left) Tick();
+        }
+
+        private void EnterFullScreen(Display d, FullState s, string program)
+        {
+            s.On = true;
+            s.Different = 0;
+            s.Name = d.Name;
+            int ours;
+            if (!appliedBrightness.TryGetValue(d.Id, out ours)) ours = brightnessManual.Contains(d.Id) ? MonitorControl.KnownBrightness(d.Id) : -1;
+            s.Before = MonitorControl.IsPoweredOff(d.Id) ? -1 : ours;
+            if (s.Before >= 0 && s.Before != config.FullScreenBrightness) SendBrightness(d, config.FullScreenBrightness);
+            // Once, not every tick: a game may set its own colours.
+            if (desiredWarmth.ContainsKey(d.Id)) SendWarmth(d, 6500);
+            Log.Write(string.Format("{0}: {1} is full screen, brightness and warmth are off", d.Name, program));
+        }
+
+        // The next tick sends the warmth, and the schedule's brightness.
+        private void LeaveFullScreen(Display d)
+        {
+            FullState s;
+            if (!fullScreen.TryGetValue(d.Id, out s) || !s.On) return;
+            s.On = false;
+            s.Different = 0;
+            if (s.Before >= 0)
+            {
+                appliedBrightness.Remove(d.Id);
+                DisplayProfile p;
+                bool scheduled = config.Schedule != ScheduleMode.Off && config.Profiles.TryGetValue(d.Name, out p) && (p.DayBrightness >= 0 || p.NightBrightness >= 0);
+                if (!scheduled || brightnessManual.Contains(d.Id))
+                {
+                    appliedBrightness[d.Id] = s.Before;
+                    SendBrightness(d, s.Before);
+                }
+            }
+            Log.Write(string.Format("{0}: no longer full screen, brightness and warmth are back", d.Name));
+        }
+
+        private FullState FullOn(string id)
+        {
+            FullState s;
+            return fullScreen.TryGetValue(id, out s) && s.On ? s : null;
         }
 
         // Monitors were added, removed or rearranged: send every monitor its brightness again.
@@ -529,10 +617,13 @@ namespace SuperHotKey
         public void Stop()
         {
             timer.Stop();
+            watch.Stop();
             // Leave the screens with neutral colours.
             foreach (Display d in DisplaysNow())
             {
-                if (desiredWarmth.ContainsKey(d.Id)) MonitorControl.SetWarmth(d, 6500);
+                if (desiredWarmth.ContainsKey(d.Id)) SendWarmth(d, 6500);
+                FullState s = FullOn(d.Id);
+                if (s != null && s.Before >= 0) SendBrightness(d, s.Before);
             }
         }
 
@@ -558,6 +649,16 @@ namespace SuperHotKey
 
         public string Status()
         {
+            List<string> full = new List<string>();
+            foreach (FullState s in fullScreen.Values)
+            {
+                if (s.On) full.Add(s.Name);
+            }
+            return ScheduleStatus() + (full.Count == 0 ? "" : ".  Paused on " + string.Join(" and ", full.ToArray()) + " (full screen)");
+        }
+
+        private string ScheduleStatus()
+        {
             if (config == null || config.Schedule == ScheduleMode.Off) return "Schedule: off";
             int segment, dayStart, nightStart;
             double f = Factor(out segment, out dayStart, out nightStart);
@@ -571,24 +672,23 @@ namespace SuperHotKey
             return string.Format("{0:00}:{1:00}", min / 60, min % 60);
         }
 
+        // During full screen, a manual change lasts until that ends.
         public void ManualBrightness(string id, int pct)
         {
+            FullState s = FullOn(id);
+            if (s != null && s.Before >= 0) return;
             brightnessManual.Add(id);
             appliedBrightness[id] = pct;
         }
 
         public void ManualWarmth(string id, int kelvin)
         {
+            if (FullOn(id) != null && desiredWarmth.ContainsKey(id)) return;
             warmthManual.Add(id);
             desiredWarmth[id] = kelvin;
         }
 
-        private static List<Display> DisplaysNow()
-        {
-            using (new DpiScope()) return Displays.All();
-        }
-
-        private void Tick()
+        internal void Tick()
         {
             if (config == null) return;
             bool scheduled = config.Schedule != ScheduleMode.Off;
@@ -597,6 +697,7 @@ namespace SuperHotKey
 
             foreach (Display d in DisplaysNow())
             {
+                bool full = FullOn(d.Id) != null; // keep up with the schedule, but send nothing
                 DisplayProfile p;
                 if (scheduled && config.Profiles.TryGetValue(d.Name, out p))
                 {
@@ -608,7 +709,7 @@ namespace SuperHotKey
                         brightnessManual.Remove(d.Id);
                         warmthManual.Remove(d.Id);
                     }
-                    if (!brightnessManual.Contains(d.Id) && !MonitorControl.IsPoweredOff(d.Id))
+                    if (!full && !brightnessManual.Contains(d.Id) && !MonitorControl.IsPoweredOff(d.Id))
                     {
                         int day = p.DayBrightness, night = p.NightBrightness;
                         if (day < 0) day = night;
@@ -620,7 +721,7 @@ namespace SuperHotKey
                             if (!appliedBrightness.TryGetValue(d.Id, out applied) || applied != target)
                             {
                                 appliedBrightness[d.Id] = target;
-                                MonitorControl.SetBrightness(d, target, null);
+                                SendBrightness(d, target);
                             }
                         }
                     }
@@ -632,9 +733,9 @@ namespace SuperHotKey
 
                 // Re-apply the warmth every tick: Windows and games reset colour ramps.
                 int k;
-                if (desiredWarmth.TryGetValue(d.Id, out k))
+                if (!full && desiredWarmth.TryGetValue(d.Id, out k))
                 {
-                    MonitorControl.SetWarmth(d, k);
+                    SendWarmth(d, k);
                     if (k == 6500 && !(scheduled && config.Profiles.ContainsKey(d.Name))) desiredWarmth.Remove(d.Id);
                 }
             }

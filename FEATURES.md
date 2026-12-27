@@ -66,6 +66,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Brightness up / down for the monitor under the pointer (Shift: both) | `Caps+=` / `Caps+-` |
 | Brightness and warmth panel, per monitor, with day/night values | `Caps+B` |
 | Day/night schedule: brightness and warmth fade at set times or at sunrise/sunset, separately for each monitor | `Caps+B` panel, `[display]` |
+| Full-screen games and videos without warmth or dimming, on the monitor they're on | `Caps+B` panel (off by default) |
 | Put the other monitor to sleep / wake it | `Caps+O` |
 | Make another monitor the main display, or turn one off or on in Windows (with a 15-second undo) | tray > Displays |
 | Wallpaper slideshow with a separate picture folder for each monitor | tray > Wallpaper, `Caps+Shift+W` |
