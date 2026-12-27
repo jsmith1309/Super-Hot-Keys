@@ -40,7 +40,11 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Bring an app to the front, cycle its windows, or start it | `Win+B` (browser), `Win+T` (terminal) |
 | Next window of the app in front (Window Hopper) | `Caps+Tab` |
 | Always on top, with a coloured frame around the pinned window | `Caps+T` |
-| Move the window to the other monitor | `Caps+M` |
+| Move the window to the other monitor (a snapped window keeps its position) | `Caps+M` |
+| Snap the window to a half, third, two thirds, the centre or the whole screen; an upright monitor is divided top to bottom | `Caps+1` to `Caps+9` |
+| Snap it to a quarter (upright monitor: a strip) | `Caps+Shift+1` to `4` |
+| Put a snapped window back where it was | `Caps+0` |
+| Snap positions of your own, in percent of the screen | `snap` in `keys.ini` |
 | Swap this window with the other monitor's / swap the two screens | `Caps+S` / `Caps+Shift+S` |
 | Pick from the windows on the monitor under the pointer | `Caps+W` |
 | Minimise everything on one monitor (again: bring it back) | `Caps+D` |

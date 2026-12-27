@@ -12,9 +12,13 @@ namespace SuperHotKey
     {
         private readonly IntPtr previous;
 
-        public DpiScope()
+        public DpiScope() : this(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
         {
-            previous = Native.SetThreadDpiAwarenessContext(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        }
+
+        public DpiScope(IntPtr context)
+        {
+            previous = Native.SetThreadDpiAwarenessContext(context);
         }
 
         public void Dispose()

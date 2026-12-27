@@ -213,6 +213,19 @@ namespace SuperHotKey
             });
             d.Validate = NoArgs;
 
+            d = Register("snap", "snap SLOT  (put the active window in a part of its monitor: half 1-2, third 1-3, two_thirds 1-2, quarter 1-4, centre, full, LEFT TOP WIDTH HEIGHT in percent, or back)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                SnapSlot slot = (SnapSlot)b.Data;
+                h.Ui(delegate { Snapper.SnapActive(slot); });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                if (b.Args.Trim().ToLowerInvariant() == "back") { b.Data = null; return null; }
+                b.Data = SnapSlot.Parse(b.Args);
+                return b.Data == null ? SnapSlot.Expected : null;
+            };
+
             // show_list NAME: shows the [list: NAME] section of keys.ini at the mouse pointer.
             d = Register("show_list", "show_list NAME  (show the [list: NAME] section, e.g. a keyboard's Fn keys)", delegate(IHost h, Binding b, Phase p)
             {

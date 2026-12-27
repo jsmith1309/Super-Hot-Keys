@@ -26,7 +26,13 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+V` | Paste as plain text |
 | `CapsLock+G` | Google the selected text |
 | `CapsLock+T` | Always on top: on/off for the active window |
-| `CapsLock+M` | Move the active window to the next monitor |
+| `CapsLock+M` | Move the active window to the next monitor (a snapped window keeps its position there) |
+| `CapsLock+1` / `2` | Snap the active window to the left / right half (upright monitor: top / bottom half) |
+| `CapsLock+3` / `4` / `5` | Left / middle / right third (upright: top / middle / bottom) |
+| `CapsLock+6` / `7` | Left / right two thirds (upright: top / bottom) |
+| `CapsLock+8` / `9` | Centred at 60% / whole screen |
+| `CapsLock+0` | Back to its size and place before snapping |
+| `CapsLock+Shift+1` to `4` | Quarters: top left, top right, bottom left, bottom right (upright: four strips, top to bottom) |
 | `CapsLock+A` | Keep awake: on/off |
 | `CapsLock+A+H` / `+1` / `+2` | Keep awake for 30 min / 1 h / 2 h (hold CapsLock and A, then tap H, 1 or 2) |
 | `CapsLock+Shift+V` | Paste the clipboard with any mix of changes: tick options (click, or press the underlined letter; the menu stays open), then **Paste** (P). Options: trimmed, one line, remove hard returns, remove blank lines; one case (UPPER, lower, Title, Sentence); bullet or numbered list. They're applied in that order, the top line previews the result, and your ticks are remembered |
@@ -86,6 +92,7 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `paste_plain` | none | |
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
 | `sleep`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
+| `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen. Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
 | `keep_awake` | nothing (on/off), or minutes | `keep_awake 30` |
 | `paste_menu`, `window_hopper`, `monitor_windows`, `rescue_windows`, `minimize_monitor`, `jump_pointer`, `lock_pointer` | none | |
@@ -223,6 +230,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+V` pastes formatted text as plain text; `CapsLock+G` searches the selection.
 - [ ] `CapsLock+T` keeps a window on top (a message confirms); again turns it off.
 - [ ] `CapsLock+M` moves a window, including a maximised one, to the other monitor.
+- [ ] `CapsLock+1` to `9` and `CapsLock+Shift+1` to `4` snap a window on both monitors with no gaps; `CapsLock+0` puts it back, also after several snaps or if it was maximised; `CapsLock+M` keeps the position on the other monitor.
 - [ ] `CapsLock+A` shows the amber dot; again removes it.
 - [ ] `Win+B` / `Win+T` start the browser / Terminal, bring them to the front, and cycle their windows.
 - [ ] Typing `;date` gives today's date.

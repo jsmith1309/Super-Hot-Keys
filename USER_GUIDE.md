@@ -161,6 +161,26 @@ These two replace Windows' own Win+B and Win+T. **Win+C** is free for a program 
 | Caps+M | Moves the window to the other monitor |
 | Caps+R | Brings back windows that ended up off screen (e.g. after a monitor was off) |
 
+**Snapping a window into place**
+
+Each shortcut puts the active window in part of the monitor it's on. A wide monitor is divided left to right, an upright one top to bottom.
+
+| Shortcut | Wide monitor | Upright monitor |
+|---|---|---|
+| Caps+1 / Caps+2 | Left / right half | Top / bottom half |
+| Caps+3 / Caps+4 / Caps+5 | Left / middle / right third | Top / middle / bottom third |
+| Caps+6 / Caps+7 | Left / right two thirds | Top / bottom two thirds |
+| Caps+8 | Centred, 60% wide | Centred, 60% tall |
+| Caps+9 | Whole screen | Whole screen |
+| Caps+Shift+1 to 4 | Quarters: top left, top right, bottom left, bottom right | Four strips, top to bottom |
+| Caps+0 | Back to its size and place before snapping | The same |
+
+- Moved to the other monitor (Caps+M, or a swap), a snapped window keeps its position: a left half becomes a top half.
+- A window that can't be resized is centred in that part of the screen. One that can't get small enough stays as small as it can, and stays on its monitor.
+- It doesn't work on the windows of programs that run as administrator. Windows' own snapping (Win+arrow keys, dragging to an edge) works as before.
+- In the tray icon's shortcut list, these are together under *Snap the window to part of its monitor*.
+- For a position of your own, see the `snap` lines in `keys.ini`: `snap 10 0 80 100` starts 10% from the left and 0% from the top, 80% wide and 100% tall.
+
 ---
 
 ## Two monitors

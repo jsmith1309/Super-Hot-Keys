@@ -158,7 +158,7 @@ namespace SuperHotKey
         }
 
         // The desktop and the taskbar must not be made topmost or moved.
-        private static bool IsShellWindow(IntPtr hwnd)
+        internal static bool IsShellWindow(IntPtr hwnd)
         {
             StringBuilder sb = new StringBuilder(64);
             Native.GetClassName(hwnd, sb, sb.Capacity);
@@ -231,10 +231,11 @@ namespace SuperHotKey
 
         // Moves a window to another monitor, keeping its relative position. proportional: also
         // keep its relative size (a window filling half one screen fills half the other);
-        // otherwise keep its size, made smaller only if it doesn't fit. Call inside a DpiScope.
+        // otherwise keep its size, made smaller only if it doesn't fit. A snapped window takes the
+        // same slot on the other monitor instead. Call inside a DpiScope.
         private static void MoveToMonitor(IntPtr hwnd, Display src, Display dst, bool proportional)
         {
-            if (src == dst) return;
+            if (src == dst || Snapper.MoveTo(hwnd, dst)) return;
             bool maximized = Native.IsZoomed(hwnd);
             if (maximized) Native.ShowWindow(hwnd, Native.SW_RESTORE);
 
@@ -301,7 +302,7 @@ namespace SuperHotKey
             }
         }
 
-        private static long Overlap(Native.RECT a, Native.RECT b)
+        internal static long Overlap(Native.RECT a, Native.RECT b)
         {
             int w = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left);
             int h = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top);

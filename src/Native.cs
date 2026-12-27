@@ -243,6 +243,9 @@ namespace SuperHotKey
         public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
         public const int GWL_EXSTYLE = -20;
+        public const int GWL_STYLE = -16;
+        public const long WS_THICKFRAME = 0x00040000;   // can be resized
+        public const long WS_MAXIMIZEBOX = 0x00010000;
         public const long WS_EX_TOPMOST = 0x00000008;
         public const long WS_EX_TOOLWINDOW = 0x00000080;
 
@@ -283,6 +286,9 @@ namespace SuperHotKey
         [DllImport("user32.dll")]
         public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
+        [DllImport("user32.dll")]
+        public static extern bool IsHungAppWindow(IntPtr hWnd);
+
         [StructLayout(LayoutKind.Sequential)]
         public struct MONITORINFO
         {
@@ -315,6 +321,9 @@ namespace SuperHotKey
 
         [DllImport("user32.dll")]
         public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         public static extern bool SetProcessDPIAware();

@@ -33,6 +33,7 @@ namespace SuperHotKey.Tests
             Run("display and wallpaper settings", DisplaySettings);
             Run("eye breaks", EyeBreakTests);
             Run("keys held and missed", HeldKeys);
+            Run("snap slots", SnapSlots);
             Run("text templates", Templates);
             Run("argument splitting", ArgSplitting);
             Run("Windows API declarations", ApiDeclarations);
@@ -200,6 +201,7 @@ namespace SuperHotKey.Tests
             True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+A+H" && (int)b.Data == 30; }), "keys.ini: Caps+A+H = 30 minutes awake");
             True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+Shift+V" && b.Action == "paste_menu"; }), "keys.ini: paste menu");
             Eq(0xF59E0B, c.TopmostBorder, "keys.ini: border colour");
+            Eq(14, c.Bindings.FindAll(delegate(Binding b) { return b.Action == "snap"; }).Count, "keys.ini: snap positions");
             True(c.BreakEveryMinutes >= 1 && c.BreakLengthSeconds >= 5 && c.BreakMessage.Length > 0, "keys.ini: eye-break settings read");
         }
 
@@ -409,6 +411,64 @@ namespace SuperHotKey.Tests
             Eq("B on D2, C on D3", Off(Out("D1", true, "B", "C", "*A"), Out("D2", false, "B", "C"), Out("D3", false, "B", "C"), Out("D4", false, "B", "C")), "two off: an output each");
             Eq("", Off(Out("D1", true, "*A", "*B"), Out("D2", false, "A", "B")), "same picture on both: both are on");
             Eq(null, Out("D1", true).Monitor, "no monitor known");
+        }
+
+        private static Native.RECT Rect(int left, int top, int right, int bottom)
+        {
+            Native.RECT r = new Native.RECT();
+            r.Left = left; r.Top = top; r.Right = right; r.Bottom = bottom;
+            return r;
+        }
+
+        private static string Slot(string text, Native.RECT work)
+        {
+            SnapSlot s = SnapSlot.Parse(text);
+            if (s == null) return "none";
+            Native.RECT r = s.In(work);
+            return string.Format("{0},{1} {2}x{3}", r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        private static void SnapSlots()
+        {
+            Native.RECT wide = Rect(0, 0, 3840, 2088), tall = Rect(3840, 0, 4920, 1872);
+            Eq("0,0 1920x2088", Slot("half 1", wide), "wide: left half");
+            Eq("1920,0 1920x2088", Slot("half 2", wide), "wide: right half");
+            Eq("3840,0 1080x936", Slot("half 1", tall), "upright: top half");
+            Eq("3840,936 1080x936", Slot("half 2", tall), "upright: bottom half");
+            Eq("1280,0 1280x2088", Slot("third 2", wide), "wide: middle third");
+            Eq("3840,1248 1080x624", Slot("third 3", tall), "upright: bottom third");
+            Eq("0,0 2560x2088", Slot("two_thirds 1", wide), "wide: left two thirds");
+            Eq("3840,624 1080x1248", Slot("two_thirds 2", tall), "upright: bottom two thirds");
+            Eq("768,0 2304x2088", Slot("centre", wide), "wide: centred, 60% wide");
+            Eq("3840,374 1080x1124", Slot("center", tall), "upright: centred, 60% tall");
+            Eq("1920,0 1920x1044", Slot("quarter 2", wide), "wide: top right quarter");
+            Eq("0,1044 1920x1044", Slot("Quarter  3", wide), "wide: bottom left quarter");
+            Eq("3840,468 1080x468", Slot("quarter 2", tall), "upright: second strip");
+            Eq("3840,0 1080x1872", Slot("full", tall), "whole screen");
+            Eq("384,0 3072x2088", Slot("10 0 80 100", wide), "a place of your own");
+
+            // A width that can't be divided evenly, on a monitor left of the main one: no gaps, no overlaps.
+            Native.RECT odd = Rect(-1366, -7, 0, 721);
+            foreach (string name in new[] { "half", "third", "quarter" })
+            {
+                int parts = name == "half" ? 2 : name == "third" ? 3 : 4;
+                long area = 0;
+                for (int i = 1; i <= parts; i++)
+                {
+                    Native.RECT r = SnapSlot.Parse(name + " " + i).In(odd);
+                    area += (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+                    for (int j = 1; j < i; j++) Eq(0L, WindowTools.Overlap(r, SnapSlot.Parse(name + " " + j).In(odd)), name + " " + i + " doesn't overlap " + j);
+                }
+                Eq(1366L * 728, area, name + " fills the screen");
+            }
+
+            foreach (string bad in new[] { "", "half", "half 0", "half 3", "third 4", "quarter 5", "two_thirds 3", "full 1", "left half", "half one", "50 0 60 100", "0 0 2 100", "0 0 50", "-10 0 50 50", "0 0 2147483647 100" })
+                Eq("none", Slot(bad, wide), "not a slot: '" + bad + "'");
+
+            Config c = Config.Parse("[keys]\nCaps+1 = snap half 1 ; Left half\nCaps+0 = snap back\nCaps+2 = snap middle\n");
+            Eq(2, c.Bindings.Count, "slot and back accepted");
+            Eq(1, c.Errors.Count, "unknown slot reported");
+            True(c.Bindings[0].Data is SnapSlot && c.Bindings[1].Data == null, "back has no slot");
         }
 
         // Takes the hook's work without doing it: no real keys are sent.

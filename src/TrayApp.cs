@@ -554,10 +554,23 @@ namespace SuperHotKey
             if (map != null)
             {
                 Config c = map.Config;
+                ToolStripMenuItem snap = null;
                 foreach (Binding b in c.Bindings)
                 {
                     string combo = b.Combo;
                     if (b == map.CapsTap) combo = "CapsLock (tap)";
+                    if (b.Action == "snap")
+                    {
+                        // In a submenu: there are many, and the list has to fit on the screen.
+                        if (snap == null)
+                        {
+                            snap = new ToolStripMenuItem("Snap the window to part of its monitor");
+                            ((ToolStripDropDownMenu)snap.DropDown).ShowImageMargin = false;
+                            listMenu.Items.Add(snap);
+                        }
+                        snap.DropDownItems.Add(Row(b.Description, combo));
+                        continue;
+                    }
                     AddRow(b.Description, combo);
                 }
                 if (c.Snippets.Count > 0)
@@ -628,9 +641,14 @@ namespace SuperHotKey
         // The description on the left, the keys right-aligned, as in a menu's shortcut column.
         private static void AddRow(ContextMenuStrip menu, string description, string keys)
         {
+            menu.Items.Add(Row(description, keys));
+        }
+
+        private static ToolStripMenuItem Row(string description, string keys)
+        {
             ToolStripMenuItem item = new ToolStripMenuItem(Escape(description));
             item.ShortcutKeyDisplayString = keys.Replace("&", "&&");
-            menu.Items.Add(item);
+            return item;
         }
 
         private static string Escape(string s)
