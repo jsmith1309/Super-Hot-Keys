@@ -19,14 +19,29 @@ namespace SuperHotKey
         public static string Title(string s)
         {
             TextInfo ti = CultureInfo.CurrentCulture.TextInfo;
-            return ti.ToTitleCase(ti.ToLower(s));
+            // Windows only knows the straight apostrophe as part of a word: with a curly one,
+            // "it\u2019s" would become "It\u2019S".
+            char[] c = ti.ToTitleCase(Lower(s).Replace('\u2019', '\'')).ToCharArray();
+            for (int i = 0; i < c.Length; i++)
+            {
+                if (s[i] == '\u2019') c[i] = s[i];
+            }
+            return ordinal.Replace(new string(c), delegate(Match m) { return Lower(m.Value); });
         }
 
-        private static readonly Regex sentenceStart = new Regex(@"((?:^|[.!?]\s+)[a-z])");
+        private static readonly Regex ordinal = new Regex(@"\b\d+(?:St|Nd|Rd|Th)\b"); // 3Rd -> 3rd
+
+        // The first letter of the text, of each paragraph, and after . ! or ? (also when a quote
+        // or bracket comes in between).
+        private static readonly Regex sentenceStart = new Regex(
+            "(?:^|[.!?][\"'\u201D\u2019)\\]]*\\s+|\n[ \t]*\r?\n)[\\s\"'\u201C\u2018\u00AB\u00BF\u00A1(\\[]*\\p{Ll}");
+        private static readonly Regex englishI = new Regex(@"\bi\b(?!\.e\b)");
 
         public static string Sentence(string s)
         {
-            return sentenceStart.Replace(Lower(s), delegate(Match m) { return m.Value.ToUpperInvariant(); });
+            string t = sentenceStart.Replace(Lower(s), delegate(Match m) { return Upper(m.Value); });
+            // "i" and "i'm" on their own are only always capitals in English.
+            return CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "en" ? englishI.Replace(t, "I") : t;
         }
 
         private static readonly Regex anyLineBreak = new Regex("\r\n|[\n\v\f\r\u0085\u2028\u2029]");
@@ -316,7 +331,7 @@ namespace SuperHotKey
             }
             string text = Format(r, g, b, format);
             try { Clipboard.SetText(text); }
-            catch (System.Runtime.InteropServices.ExternalException) { return; }
+            catch (System.Runtime.InteropServices.ExternalException) { TrayApp.Notify(ClipTools.Busy); return; }
             TrayApp.Notify(text + " copied", System.Drawing.Color.FromArgb(r, g, b));
         }
 
@@ -335,6 +350,8 @@ namespace SuperHotKey
     // on 2026-12-21. Here every format is copied as plain bytes, as AutoHotkey's ClipboardAll does.
     internal static class ClipTools
     {
+        public const string Busy = "Another program is using the clipboard: try again";
+
         // A window of ours: Windows needs an owner window to put data on the clipboard.
         public static IntPtr Owner;
 
@@ -366,11 +383,12 @@ namespace SuperHotKey
             public readonly List<KeyValuePair<uint, byte[]>> Formats = new List<KeyValuePair<uint, byte[]>>();
         }
 
-        // Copies the selection in the active window and returns it (null if nothing was
-        // selected). The clipboard is put back as it was.
+        // Copies the selection in the active window and returns it (null, with a message, if
+        // nothing was selected). The clipboard is put back as it was.
         public static string CopySelection()
         {
             Saved saved = Save();
+            if (saved == null) { TrayApp.Notify(Busy); return null; }
             string text = null;
             try
             {
@@ -388,16 +406,19 @@ namespace SuperHotKey
             {
                 Restore(saved);
             }
-            return string.IsNullOrEmpty(text) ? null : text;
+            if (!string.IsNullOrEmpty(text)) return text;
+            TrayApp.Notify("No text is selected");
+            return null;
         }
 
         // Pastes text into the active window, then puts the clipboard back as it was.
         public static void PasteText(string text)
         {
             Saved saved = Save();
+            if (saved == null) { TrayApp.Notify(Busy); return; }
             try
             {
-                if (!SetText(text)) return;
+                if (!SetText(text)) { TrayApp.Notify(Busy); return; }
                 Input.CtrlTap('V');
                 Wait(250); // the app reads the clipboard while handling Ctrl+V
             }
@@ -410,7 +431,7 @@ namespace SuperHotKey
         public static void PastePlain()
         {
             string text = GetText();
-            if (string.IsNullOrEmpty(text)) return;
+            if (string.IsNullOrEmpty(text)) { TrayApp.Notify("The clipboard has no text"); return; }
             PasteText(text);
         }
 
@@ -420,7 +441,8 @@ namespace SuperHotKey
             if (text == null) return;
             text = text.Trim();
             if (text.Length == 0) return;
-            if (text.Length > 1000) text = text.Substring(0, 1000);
+            // Not between the two halves of an emoji: that can't be put in a web address.
+            if (text.Length > 1000) text = text.Substring(0, char.IsHighSurrogate(text[999]) ? 999 : 1000);
             WindowTools.Start(urlTemplate.Replace("{q}", Uri.EscapeDataString(text)), "");
         }
 
@@ -473,11 +495,12 @@ namespace SuperHotKey
             }
         }
 
-        // Best effort: copies every format that is a block of memory, as bytes.
+        // Best effort: copies every format that is a block of memory, as bytes. Null if the
+        // clipboard can't be opened: then leave it alone, as it couldn't be put back.
         private static Saved Save()
         {
             Saved saved = new Saved();
-            if (!Open()) return saved;
+            if (!Open()) return null;
             try
             {
                 long total = 0;
@@ -517,7 +540,7 @@ namespace SuperHotKey
 
         private static void Restore(Saved saved)
         {
-            if (!Open())
+            if (!Open(100))
             {
                 Log.Write("Restoring the clipboard failed: another program kept it open");
                 return;
@@ -593,13 +616,19 @@ namespace SuperHotKey
             while (DateTime.UtcNow < until);
         }
 
-        // The clipboard is often briefly held open by another program.
+        // The clipboard is often briefly held open by another program. Wait, not Sleep: that
+        // program may itself be waiting for our answer (see Wait).
         private static bool Open()
         {
-            for (int i = 0; i < 10; i++)
+            return Open(10);
+        }
+
+        private static bool Open(int tries)
+        {
+            for (int i = 0; i < tries; i++)
             {
                 if (Native.OpenClipboard(Owner)) return true;
-                Thread.Sleep(20);
+                Wait(20);
             }
             return false;
         }
@@ -616,7 +645,7 @@ namespace SuperHotKey
         {
             targetWindow = Native.GetForegroundWindow();
             pendingText = ClipTools.CopySelection();
-            if (pendingText == null) return; // nothing selected
+            if (pendingText == null) return;
 
             if (menu == null) menu = Build();
             host.ShowPopup(menu);

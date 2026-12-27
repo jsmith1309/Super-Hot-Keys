@@ -29,22 +29,99 @@ namespace SuperHotKey
         public Native.RECT Bounds;   // whole screen, physical pixels
         public Native.RECT Work;     // without the taskbar
         public bool Primary;
-        public int Number;           // 1, 2, ... from left to right
+        public int Number;           // 1, 2, ... from left to right (kept while another one is turned off)
         public string DeviceName;    // \\.\DISPLAY1: what Windows calls the output
         public string DevicePath;    // \\?\DISPLAY#ABC0000#...: the monitor itself
+        public float Scale = 1;      // this monitor's own scaling: 1.5 at 150%
         public string Model;         // the model name from the monitor's EDID (internal; never shown)
 
         // "Monitor 1", "Monitor 2", ... numbered left to right. Settings are kept under this name,
         // so a replacement monitor in the same place takes over the old one's settings.
         public string Name { get { return "Monitor " + Number; } }
+
+        // The monitor itself, whatever its number: for anything remembered about it while running.
+        public string Id { get { return DevicePath ?? DeviceName; } }
         public string Label { get { return Name; } }
 
         public int Width { get { return Bounds.Right - Bounds.Left; } }
         public int Height { get { return Bounds.Bottom - Bounds.Top; } }
     }
 
+    // One of the graphics card's outputs (\\.\DISPLAY1), on or not.
+    internal sealed class DisplayOutput
+    {
+        public string DeviceName;
+        public bool Attached;        // part of the desktop
+        public bool Primary;
+        // Device paths of the monitors it's showing on: one, or more when they show the same picture.
+        public List<string> Active = new List<string>();
+        // Every monitor it could show on. Windows lists a monitor that's switched off under every
+        // free output, and under outputs that are busy with another monitor too.
+        public List<string> Monitors = new List<string>();
+
+        // The monitor on this output, or null if there is none.
+        public string Monitor
+        {
+            get { return Active.Count > 0 ? Active[0] : Monitors.Count > 0 ? Monitors[0] : null; }
+        }
+    }
+
     internal static class Displays
     {
+        public static List<DisplayOutput> Outputs()
+        {
+            List<DisplayOutput> list = new List<DisplayOutput>();
+            for (uint i = 0; i < 64; i++)
+            {
+                Native.DISPLAY_DEVICE ad = new Native.DISPLAY_DEVICE();
+                ad.cb = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.DISPLAY_DEVICE));
+                if (!Native.EnumDisplayDevices(null, i, ref ad, 0)) break;
+                DisplayOutput o = new DisplayOutput();
+                o.DeviceName = ad.DeviceName;
+                o.Attached = (ad.StateFlags & Native.DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) != 0;
+                o.Primary = (ad.StateFlags & Native.DISPLAY_DEVICE_PRIMARY_DEVICE) != 0;
+                ReadMonitors(o);
+                list.Add(o);
+            }
+            return list;
+        }
+
+        private static void ReadMonitors(DisplayOutput o)
+        {
+            for (uint i = 0; i < 64; i++)
+            {
+                Native.DISPLAY_DEVICE md = new Native.DISPLAY_DEVICE();
+                md.cb = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.DISPLAY_DEVICE));
+                if (!Native.EnumDisplayDevices(o.DeviceName, i, ref md, Native.EDD_GET_DEVICE_INTERFACE_NAME)) break;
+                if (string.IsNullOrEmpty(md.DeviceID)) continue;
+                o.Monitors.Add(md.DeviceID);
+                if ((md.StateFlags & Native.DISPLAY_DEVICE_ACTIVE) != 0) o.Active.Add(md.DeviceID);
+            }
+        }
+
+        // The monitors that are plugged in but switched off in Windows: device path -> an output
+        // that can show it. Each monitor once, each output used once.
+        internal static Dictionary<string, string> SwitchedOff(List<DisplayOutput> outputs)
+        {
+            HashSet<string> on = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DisplayOutput o in outputs)
+            {
+                if (o.Attached) on.UnionWith(o.Active);
+            }
+            Dictionary<string, string> off = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (DisplayOutput o in outputs)
+            {
+                if (o.Attached) continue;
+                foreach (string id in o.Monitors)
+                {
+                    if (on.Contains(id) || off.ContainsKey(id)) continue;
+                    off[id] = o.DeviceName;
+                    break;
+                }
+            }
+            return off;
+        }
+
         // All monitors, left to right (then top to bottom). Call inside a DpiScope.
         public static List<Display> All()
         {
@@ -61,6 +138,8 @@ namespace SuperHotKey
                     m.Work = mi.rcWork;
                     m.Primary = (mi.dwFlags & 1) != 0;
                     m.DeviceName = mi.szDevice;
+                    uint dx, dy;
+                    if (Native.GetDpiForMonitor(hMon, 0, out dx, out dy) == 0 && dx > 0) m.Scale = dx / 96f;
                     Identify(m);
                     list.Add(m);
                 }
@@ -71,8 +150,43 @@ namespace SuperHotKey
                 int c = a.Bounds.Left.CompareTo(b.Bounds.Left);
                 return c != 0 ? c : a.Bounds.Top.CompareTo(b.Bounds.Top);
             });
-            for (int i = 0; i < list.Count; i++) list[i].Number = i + 1;
+            List<string> ids = new List<string>();
+            foreach (Display d in list) ids.Add(d.Id);
+            int[] numbers = Numbers(ids, RememberedLayouts.FullLayout(ids));
+            for (int i = 0; i < list.Count; i++) list[i].Number = numbers[i];
             return list;
+        }
+
+        // 1, 2, ... from left to right. With a monitor turned off from the tray, the others keep the
+        // numbers they have in the full layout: Monitor 2 must not become "Monitor 1" and take over
+        // its brightness and wallpaper. full: every monitor's place then, or null if none is off.
+        internal static int[] Numbers(List<string> leftToRight, Dictionary<string, System.Drawing.Point> full)
+        {
+            List<string> order = new List<string>();
+            if (full != null)
+            {
+                order.AddRange(full.Keys);
+                order.Sort(delegate(string a, string b)
+                {
+                    int c = full[a].X.CompareTo(full[b].X);
+                    return c != 0 ? c : full[a].Y.CompareTo(full[b].Y);
+                });
+            }
+            int[] numbers = new int[leftToRight.Count];
+            HashSet<int> used = new HashSet<int>();
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                string id = leftToRight[i];
+                numbers[i] = 1 + order.FindIndex(delegate(string x) { return string.Equals(x, id, StringComparison.OrdinalIgnoreCase); });
+                used.Add(numbers[i]);
+            }
+            for (int i = 0, next = 1; i < numbers.Length; i++)
+            {
+                if (numbers[i] > 0) continue; // 0 = not in that layout: the first free number
+                while (used.Contains(next)) next++;
+                numbers[i] = next++;
+            }
+            return numbers;
         }
 
         private static readonly Dictionary<string, string> modelCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -81,10 +195,10 @@ namespace SuperHotKey
         // gives Windows (kept in the registry, readable without admin rights).
         private static void Identify(Display m)
         {
-            Native.DISPLAY_DEVICE dd = new Native.DISPLAY_DEVICE();
-            dd.cb = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.DISPLAY_DEVICE));
-            if (Native.EnumDisplayDevices(m.DeviceName, 0, ref dd, Native.EDD_GET_DEVICE_INTERFACE_NAME))
-                m.DevicePath = dd.DeviceID;
+            DisplayOutput o = new DisplayOutput();
+            o.DeviceName = m.DeviceName;
+            ReadMonitors(o);
+            m.DevicePath = o.Monitor;
             m.Model = ModelOf(m.DevicePath);
             if (string.IsNullOrEmpty(m.Model)) m.Model = m.DeviceName.Replace("\\\\.\\", "");
         }

@@ -25,7 +25,7 @@ namespace SuperHotKey
                 if (ShellLauncher.TryStart(Environment.ExpandEnvironmentVariables(target),
                         Environment.ExpandEnvironmentVariables(arguments ?? ""), 1 /* SW_SHOWNORMAL */))
                     return;
-                Log.Write(string.Format("Not started (running as admin, and Explorer couldn't start it with normal rights): {0}", target));
+                Log.Write(string.Format("Not started (running as admin, and Explorer couldn't start it with normal rights): {0}", WithoutQuery(target)));
                 TrayApp.Notify("Not started: SuperHotKey runs as admin and Explorer couldn't start it normally");
                 return;
             }
@@ -38,9 +38,16 @@ namespace SuperHotKey
             }
             catch (Exception e)
             {
-                Log.Write(string.Format("Could not start '{0}': {1}", target, e.Message));
-                TrayApp.Notify(string.Format("Could not start {0}: {1}", target, e.Message));
+                Log.Write(string.Format("Could not start '{0}': {1}", WithoutQuery(target), e.Message));
+                TrayApp.Notify(string.Format("Could not start {0}: {1}", WithoutQuery(target), e.Message));
             }
+        }
+
+        // A web address without its search text: what you selected doesn't belong in the log.
+        private static string WithoutQuery(string target)
+        {
+            int q = target.IndexOf('?');
+            return q > 0 && target.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? target.Substring(0, q) : target;
         }
 
         // Activates the app's window. If one of its windows is already active, activates its
@@ -102,7 +109,7 @@ namespace SuperHotKey
             Native.SetForegroundWindow(hwnd);
             Input.Mask();
             Input.Key(VK.LAlt, false);
-            if (Native.GetForegroundWindow() != hwnd) Log.Write("Could not bring a window to the front: " + TitleOf(hwnd));
+            if (Native.GetForegroundWindow() != hwnd) Log.Write("Could not bring a window to the front: " + (ProcessNames.OfWindow(hwnd) ?? "?"));
         }
 
         // ================= finding windows =================
@@ -168,6 +175,8 @@ namespace SuperHotKey
 
         // ================= moving windows between monitors =================
 
+        public const string OneMonitor = "Only one monitor is on";
+
         public static void MoveToNextMonitor()
         {
             IntPtr hwnd = Native.GetForegroundWindow();
@@ -175,7 +184,7 @@ namespace SuperHotKey
             using (new DpiScope())
             {
                 List<Display> all = Displays.All();
-                if (all.Count < 2) return;
+                if (all.Count < 2) { TrayApp.Notify(OneMonitor); return; }
                 Display src = Displays.OfWindow(all, hwnd);
                 MoveToMonitor(hwnd, src, Displays.Next(all, src), false);
             }
@@ -188,7 +197,7 @@ namespace SuperHotKey
             using (new DpiScope())
             {
                 List<Display> displays = Displays.All();
-                if (displays.Count < 2) return;
+                if (displays.Count < 2) { TrayApp.Notify(OneMonitor); return; }
                 List<IntPtr> windows = NormalWindows();
                 if (all)
                 {
@@ -340,7 +349,7 @@ namespace SuperHotKey
             using (new DpiScope())
             {
                 List<Display> all = Displays.All();
-                if (all.Count < 2) return;
+                if (all.Count < 2) { TrayApp.Notify(OneMonitor); return; }
                 Native.POINT p;
                 Native.GetCursorPos(out p);
                 Display src = Displays.AtCursor(all);
@@ -407,8 +416,10 @@ namespace SuperHotKey
             }
             using (bmp)
             {
-                Clipboard.SetImage(bmp);
-                string saved = null;
+                bool copied = true;
+                try { Clipboard.SetImage(bmp); }
+                catch (System.Runtime.InteropServices.ExternalException) { copied = false; }
+                string saved = null, problem = null;
                 if (!string.IsNullOrEmpty(folder))
                 {
                     try
@@ -422,11 +433,12 @@ namespace SuperHotKey
                     {
                         Log.Write("Saving the screenshot failed: " + e.Message);
                         saved = null;
+                        problem = e.Message;
                     }
                 }
-                TrayApp.Notify(saved != null
-                    ? string.Format("Monitor {0} copied and saved", number)
-                    : string.Format("Monitor {0} copied", number));
+                TrayApp.Notify(string.Format("Monitor {0}: {1}{2}", number,
+                    copied && saved != null ? "copied and saved" : copied ? "copied" : saved != null ? "saved, but not copied (another program is using the clipboard)" : "not copied (another program is using the clipboard)",
+                    problem != null ? ", but not saved: " + problem : ""));
             }
         }
 
@@ -461,6 +473,22 @@ namespace SuperHotKey
             };
             lockTimer.Start();
             TrayApp.Notify(string.Format("Pointer locked to monitor {0}", number));
+        }
+
+        // Monitors were added, removed or rearranged: don't hold the pointer in a place that's gone.
+        public static void DisplaysChanged()
+        {
+            if (lockTimer == null) return;
+            using (new DpiScope())
+            {
+                foreach (Display d in Displays.All())
+                {
+                    if (d.Bounds.Left == lockRect.Left && d.Bounds.Top == lockRect.Top
+                        && d.Bounds.Right == lockRect.Right && d.Bounds.Bottom == lockRect.Bottom) return;
+                }
+            }
+            UnlockPointer();
+            TrayApp.Notify("Pointer free: the monitors changed");
         }
 
         private static void UnlockPointer()

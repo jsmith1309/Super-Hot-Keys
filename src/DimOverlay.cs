@@ -32,6 +32,10 @@ namespace SuperHotKey
                 TrayApp.Notify("Dimming: off");
                 return;
             }
+            using (new DpiScope())
+            {
+                if (Displays.All().Count < 2) { TrayApp.Notify(WindowTools.OneMonitor); return; }
+            }
             timer = new System.Windows.Forms.Timer();
             timer.Interval = 120;
             timer.Tick += delegate { Follow(); };

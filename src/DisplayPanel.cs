@@ -25,13 +25,13 @@ namespace SuperHotKey
                 {
                     MonitorControl.ChangeBrightness(d, value, delegate(int pct)
                     {
-                        if (pct >= 0 && DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(shown.Name, pct);
+                        if (pct >= 0 && DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(shown.Id, pct);
                         TrayApp.Notify(pct >= 0 ? string.Format("{0}: brightness {1}%", shown.Label, pct) : shown.Name + " doesn't accept brightness changes");
                     });
                 }
                 else
                 {
-                    if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Name, value);
+                    if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Id, value);
                     MonitorControl.SetBrightness(d, value, delegate(bool ok)
                     {
                         TrayApp.Notify(ok ? string.Format("{0}: brightness {1}%", shown.Label, value) : shown.Name + " doesn't accept brightness changes");
@@ -48,7 +48,7 @@ namespace SuperHotKey
             using (new DpiScope())
             {
                 all = Displays.All();
-                if (all.Count < 2) { TrayApp.Notify("Only one monitor"); return; }
+                if (all.Count < 2) { TrayApp.Notify(WindowTools.OneMonitor); return; }
                 other = Displays.Next(all, Displays.AtCursor(all));
             }
             MonitorControl.TogglePower(all, other, delegate(string message) { TrayApp.Notify(message); });
@@ -108,11 +108,9 @@ namespace SuperHotKey
             root.Controls.Add(ScheduleBox());
 
             KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
-            Deactivate += delegate { if (!saving) Close(); };
+            Deactivate += delegate { Close(); };
             Load += delegate { PlaceNearCursor(); };
         }
-
-        private bool saving;
 
         private void PlaceNearCursor()
         {
@@ -137,7 +135,7 @@ namespace SuperHotKey
             bValue.AutoSize = true;
             bValue.Anchor = AnchorStyles.Left;
             TrackBar bright = Slider(0, 100, 10);
-            int known = MonitorControl.KnownBrightness(d.Name);
+            int known = MonitorControl.KnownBrightness(d.Id);
             if (known >= 0) { bright.Value = known; bValue.Text = known + "%"; }
             else
             {
@@ -153,7 +151,7 @@ namespace SuperHotKey
             bright.Scroll += delegate
             {
                 bValue.Text = bright.Value + "%";
-                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Name, bright.Value);
+                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Id, bright.Value);
                 MonitorControl.SetBrightness(d, bright.Value, null);
             };
 
@@ -161,13 +159,13 @@ namespace SuperHotKey
             wValue.AutoSize = true;
             wValue.Anchor = AnchorStyles.Left;
             TrackBar warm = Slider(12, 65, 5); // hundreds of kelvin: 1200K .. 6500K
-            warm.Value = Math.Max(12, Math.Min(65, MonitorControl.CurrentWarmth(d.Name) / 100));
+            warm.Value = Math.Max(12, Math.Min(65, MonitorControl.CurrentWarmth(d.Id) / 100));
             wValue.Text = Kelvin(warm.Value * 100);
             warm.Scroll += delegate
             {
                 int k = warm.Value * 100;
                 wValue.Text = Kelvin(k);
-                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualWarmth(d.Name, k);
+                if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualWarmth(d.Id, k);
                 MonitorControl.SetWarmth(d, k);
             };
 
@@ -209,6 +207,7 @@ namespace SuperHotKey
 
             FlowLayoutPanel row = new FlowLayoutPanel();
             row.AutoSize = true;
+            bool sun = config.Schedule == ScheduleMode.Sun;
             CheckBox on = new CheckBox();
             on.Text = "On";
             on.AutoSize = true;
@@ -218,7 +217,7 @@ namespace SuperHotKey
             NumericUpDown fade = new NumericUpDown();
             fade.Minimum = 0;
             fade.Maximum = 180;
-            fade.Width = 55;
+            fade.Width = Ui.Px(55);
             fade.Value = config.FadeMinutes;
             row.Controls.Add(on);
             row.Controls.Add(Caption("Day from"));
@@ -230,18 +229,22 @@ namespace SuperHotKey
             row.Controls.Add(Caption("min"));
             row.Controls.Add(Button("Save", delegate
             {
-                saving = true;
-                string path = TrayApp.SettingsPath;
-                IniWriter.Set(path, "display", "schedule", on.Checked ? day.Value.ToString("HH:mm") + " " + night.Value.ToString("HH:mm") : "off");
-                IniWriter.Set(path, "display", "fade_minutes", ((int)fade.Value).ToString());
-                saving = false;
+                string times = day.Value.ToString("HH:mm") + " " + night.Value.ToString("HH:mm");
+                if (on.Checked && !sun && day.Value.TimeOfDay == night.Value.TimeOfDay)
+                {
+                    TrayApp.Notify("Day and night can't start at the same time");
+                    return;
+                }
+                // Following the sun: that line stays as it is, unless the schedule is turned off.
+                bool saved = on.Checked && sun || TrayApp.SaveSetting("display", "schedule", on.Checked ? times : "off");
+                if (!saved || !TrayApp.SaveSetting("display", "fade_minutes", ((int)fade.Value).ToString())) return;
                 host.Reload();
                 Close();
             }));
-            if (config.Schedule == ScheduleMode.Sun)
+            if (sun)
             {
                 day.Enabled = night.Enabled = false;
-                row.Controls.Add(Caption("(sunrise/sunset from keys.ini; Save switches to these times)"));
+                row.Controls.Add(Caption("(follows sunrise and sunset: see keys.ini)"));
             }
             f.Controls.Add(row);
 
@@ -255,10 +258,8 @@ namespace SuperHotKey
 
         private void SaveProfile(Display d, string which, TrackBar bright, TrackBar warm)
         {
-            saving = true;
             string value = (bright.Enabled ? bright.Value + "% " : "") + (warm.Value * 100) + "K";
-            IniWriter.Set(TrayApp.SettingsPath, "display: " + d.Name, which, value);
-            saving = false;
+            if (!TrayApp.SaveSetting("display: " + d.Name, which, value)) return;
             host.Reload();
             TrayApp.Notify(string.Format("{0}: {1} setting saved ({2})", d.Name, which, value));
             Close();
@@ -287,7 +288,7 @@ namespace SuperHotKey
             p.Format = DateTimePickerFormat.Custom;
             p.CustomFormat = "HH:mm";
             p.ShowUpDown = true;
-            p.Width = 70;
+            p.Width = Ui.Px(70);
             p.Value = DateTime.Today.AddMinutes(minutes);
             return p;
         }

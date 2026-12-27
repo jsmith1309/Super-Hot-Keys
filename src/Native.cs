@@ -13,6 +13,7 @@ namespace SuperHotKey
         public const uint LLKHF_INJECTED = 0x10;
         public const uint LLKHF_UP = 0x80;
         public const uint WM_QUIT = 0x0012;
+        public const uint WM_TIMER = 0x0113;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct KBDLLHOOKSTRUCT
@@ -441,6 +442,7 @@ namespace SuperHotKey
 
         public const int DISPLAY_DEVICE_ATTACHED_TO_DESKTOP = 0x1;
         public const int DISPLAY_DEVICE_PRIMARY_DEVICE = 0x4;
+        public const int DISPLAY_DEVICE_ACTIVE = 0x1;  // for a monitor: it's the one showing this output
         public const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x1;
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -534,10 +536,12 @@ namespace SuperHotKey
         }
 
         public const int ENUM_CURRENT_SETTINGS = -1;
-        public const int ENUM_REGISTRY_SETTINGS = -2;
         public const int DM_POSITION = 0x20;
+        public const int DM_DISPLAYORIENTATION = 0x80;
+        public const int DM_BITSPERPEL = 0x40000;
         public const int DM_PELSWIDTH = 0x80000;
         public const int DM_PELSHEIGHT = 0x100000;
+        public const int DM_DISPLAYFREQUENCY = 0x400000;
         public const uint CDS_UPDATEREGISTRY = 0x1;
         public const uint CDS_SET_PRIMARY = 0x10;
         public const uint CDS_NORESET = 0x10000000;
@@ -552,6 +556,43 @@ namespace SuperHotKey
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsExW")]
         public static extern int ChangeDisplaySettingsApply(string lpszDeviceName, IntPtr lpDevMode, IntPtr hwnd, uint dwflags, IntPtr lParam);
 
+        public const uint SDC_TOPOLOGY_EXTEND = 0x4;
+        public const uint SDC_APPLY = 0x80;
+
+        // With SDC_TOPOLOGY_EXTEND and no paths: the same as Win+P, Extend.
+        [DllImport("user32.dll")]
+        public static extern int SetDisplayConfig(uint numPaths, IntPtr paths, uint numModes, IntPtr modes, uint flags);
+
+        // ---- where the keyboard goes (see OutOfReach) ----
+        public const uint DESKTOP_READOBJECTS = 0x1;
+        public const uint TOKEN_QUERY = 0x8;
+        public const int TokenIntegrityLevel = 25;
+        public const int ERROR_ACCESS_DENIED = 5;
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
+
+        [DllImport("user32.dll")]
+        public static extern bool CloseDesktop(IntPtr hDesktop);
+
+        [DllImport("advapi32.dll")]
+        public static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+        [DllImport("advapi32.dll")]
+        public static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
+
+        [DllImport("advapi32.dll")]
+        public static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
+
+        [DllImport("advapi32.dll")]
+        public static extern IntPtr GetSidSubAuthority(IntPtr sid, uint index);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetTimer(IntPtr hWnd, IntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
+
+        [DllImport("user32.dll")]
+        public static extern bool KillTimer(IntPtr hWnd, IntPtr uIDEvent);
+
         // ---- idle time ----
         [StructLayout(LayoutKind.Sequential)]
         public struct LASTINPUTINFO
@@ -562,6 +603,10 @@ namespace SuperHotKey
 
         [DllImport("user32.dll")]
         public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+        // ---- per-monitor scaling ----
+        [DllImport("shcore.dll")]
+        public static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
         // ---- icons ----
         [DllImport("user32.dll")]

@@ -25,15 +25,25 @@ namespace SuperHotKey
             if (lines.Count > 0 && lines[lines.Count - 1].Length == 0) lines.RemoveAt(lines.Count - 1);
 
             string want = Squash(section);
-            int start = -1, end = lines.Count; // [start] is the header; the section runs to end (exclusive)
+            // The section: [start] is its header, and it runs to end (exclusive). found: the setting's line.
+            // If a section or setting is there twice, the last one counts when keys.ini is read, so
+            // that's the one to change; of two [display: Monitor N] sections, the first counts.
+            int start = -1, end = lines.Count, found = -1;
+            bool inside = false, firstOnly = want.StartsWith("display:", StringComparison.Ordinal);
             for (int i = 0; i < lines.Count; i++)
             {
                 string t = lines[i].Trim();
                 if (t.StartsWith("[") && t.IndexOf(']') > 0)
                 {
-                    if (start >= 0) { end = i; break; }
-                    if (Squash(t.Substring(1, t.IndexOf(']') - 1)) == want) start = i;
+                    if (inside && end == lines.Count) end = i;
+                    if (firstOnly && start >= 0) break;
+                    inside = Squash(t.Substring(1, t.IndexOf(']') - 1)) == want;
+                    if (inside && start < 0) start = i;
+                    continue;
                 }
+                if (!inside || t.Length == 0 || t[0] == ';' || t[0] == '#') continue;
+                int eq = t.IndexOf('=');
+                if (eq > 0 && t.Substring(0, eq).Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) found = i;
             }
 
             string newLine = string.Format("{0} = {1}", name, value);
@@ -45,22 +55,17 @@ namespace SuperHotKey
                 return string.Join(nl, lines.ToArray()) + nl;
             }
 
-            for (int i = start + 1; i < end; i++)
+            if (found >= 0)
             {
-                string t = lines[i].Trim();
-                if (t.Length == 0 || t[0] == ';' || t[0] == '#') continue;
-                int eq = t.IndexOf('=');
-                if (eq <= 0 || !t.Substring(0, eq).Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
-
                 // Keep the line's own layout and its " ; comment".
-                string line = lines[i];
+                string line = lines[found];
                 int eqAt = line.IndexOf('=');
                 string after = line.Substring(eqAt + 1);
                 string oldValue, comment;
                 Config.SplitComment(after, out oldValue, out comment);
                 string lead = after.Substring(0, after.Length - after.TrimStart().Length);
                 if (lead.Length == 0) lead = " ";
-                lines[i] = line.Substring(0, eqAt + 1) + lead + value + (comment.Length > 0 ? "   ; " + comment : "");
+                lines[found] = line.Substring(0, eqAt + 1) + lead + value + (comment.Length > 0 ? "   ; " + comment : "");
                 return string.Join(nl, lines.ToArray()) + nl;
             }
 

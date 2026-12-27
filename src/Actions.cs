@@ -322,7 +322,7 @@ namespace SuperHotKey
             d.Validate = delegate(Binding b)
             {
                 List<string> parts = Config.SplitArgs(b.Args);
-                bool all = parts.Remove("all");
+                bool all = parts.RemoveAll(delegate(string s) { return s.Equals("all", StringComparison.OrdinalIgnoreCase); }) > 0;
                 if (parts.Count != 1) return "expected +10, -10, +, - or a percentage like 50, then optionally all";
                 string v = parts[0];
                 int n;
@@ -389,7 +389,7 @@ namespace SuperHotKey
             for (int i = from; i < a.Count; i++)
             {
                 string s = a[i];
-                parts.Add(s.IndexOf(' ') >= 0 ? "\"" + s + "\"" : s);
+                parts.Add(s.Length == 0 || s.IndexOf(' ') >= 0 ? "\"" + s + "\"" : s);
             }
             return string.Join(" ", parts.ToArray());
         }

@@ -94,6 +94,32 @@ namespace SuperHotKey
 
         public const int MaxTriggerLength = 32;
 
+        // Everything the day/night schedule and the wallpaper slideshow use, to tell whether a
+        // reload changed any of it.
+        public string DisplaySettings()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append(string.Join(" ", new object[] { Schedule, DayStart, NightStart, Latitude, Longitude, FadeMinutes }));
+            foreach (KeyValuePair<string, DisplayProfile> p in Profiles)
+                sb.Append("|" + string.Join(" ", new object[] { p.Key, p.Value.DayBrightness, p.Value.DayTemp, p.Value.NightBrightness, p.Value.NightTemp }));
+            return sb.ToString();
+        }
+
+        public string WallpaperSettings()
+        {
+            StringBuilder sb = new StringBuilder(WallpaperMinutes.ToString(CultureInfo.InvariantCulture));
+            foreach (KeyValuePair<string, string> p in WallpaperFolders) sb.Append("|" + p.Key + "=" + p.Value);
+            return sb.ToString();
+        }
+
+        // "Monitor 1", "Monitor 2", ...: the only names monitors have.
+        private static bool IsMonitorName(string name)
+        {
+            int n;
+            return name.StartsWith("monitor ", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(name.Substring(8), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n > 0;
+        }
+
         public static Config Load(string path)
         {
             string text = File.ReadAllText(path, new UTF8Encoding(false));
@@ -118,7 +144,8 @@ namespace SuperHotKey
                 if (lineNo == 1 && line.Length > 0 && line[0] == '\uFEFF') line = line.Substring(1).Trim();
                 if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
 
-                if (line[0] == '[')
+                // "[ = ..." is the [ key, not a section.
+                if (line[0] == '[' && !line.Substring(1).TrimStart().StartsWith("=", StringComparison.Ordinal))
                 {
                     int close = line.IndexOf(']');
                     if (close < 0) { c.Error(lineNo, "missing ']'"); continue; }
@@ -137,6 +164,7 @@ namespace SuperHotKey
                     {
                         string model = raw.Substring(8).Trim();
                         if (model.Length == 0) { c.Error(lineNo, "a monitor section needs its name: [display: Monitor 1]"); section = "skip"; }
+                        else if (!IsMonitorName(model)) { c.Error(lineNo, string.Format("there is no monitor called '{0}': use Monitor 1, Monitor 2, ... (left to right)", model)); section = "skip"; }
                         else if (c.Profiles.ContainsKey(model)) { c.Error(lineNo, string.Format("[display: {0}] appears twice", model)); section = "skip"; }
                         else
                         {
@@ -159,7 +187,7 @@ namespace SuperHotKey
                     }
                     else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks")
                     {
-                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: MODEL], [wallpaper] or [eye_breaks])", raw));
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: Monitor 1], [wallpaper] or [eye_breaks])", raw));
                         section = "skip";
                     }
                     continue;
@@ -184,6 +212,16 @@ namespace SuperHotKey
                 if (b.Action != "show_list" || c.FindList(b.Args) != null) continue;
                 c.Error(b.Line, string.Format("show_list: there is no [list: {0}] section", b.Args));
                 c.Bindings.RemoveAt(i);
+            }
+            // A trigger that contains a shorter one can never be typed to its end: the short one runs first.
+            for (int i = c.Snippets.Count - 1; i >= 0; i--)
+            {
+                Snippet s = c.Snippets[i];
+                string start = s.Trigger.Substring(0, s.Trigger.Length - 1);
+                Snippet first = c.Snippets.Find(delegate(Snippet x) { return start.IndexOf(x.Trigger, StringComparison.Ordinal) >= 0; });
+                if (first == null) continue;
+                c.Error(s.Line, string.Format("trigger \"{0}\" can never run, because \"{1}\" (line {2}) runs first", s.Trigger, first.Trigger, first.Line));
+                c.Snippets.RemoveAt(i);
             }
             c.Errors.Sort(CompareByLine);
             return c;
@@ -330,6 +368,7 @@ namespace SuperHotKey
                 else Error(lineNo, "every must be a number of minutes (0 = off)");
                 return;
             }
+            if (!IsMonitorName(name)) { Error(lineNo, string.Format("'{0}' should be every, or Monitor 1, Monitor 2, ... (left to right)", name)); return; }
             WallpaperFolders[name] = value.Trim('"');
         }
 

@@ -213,7 +213,7 @@ If you move a slider or press a brightness shortcut, your change stays until the
 **Good to know**
 - **Other screen-tint apps:** quit any other app that tints the screen, and leave Windows' Night light off, while you use warmth here. Otherwise they keep undoing each other. The panel warns you if a known one is running.
 - **Sunrise and sunset:** to follow sunrise and sunset instead of fixed times, write `schedule = sun LATITUDE LONGITUDE` in the `[display]` section of `keys.ini` (e.g. `sun 51.51 -0.13` for London). It's worked out on your PC; no internet needed.
-- **Monitor names:** monitors are called Monitor 1, Monitor 2, … numbered from left to right. If you replace a monitor, the new one in the same place takes over its settings.
+- **Monitor names:** monitors are called Monitor 1, Monitor 2, … numbered from left to right. If you replace a monitor, the new one in the same place takes over its settings. A monitor you turn off from the tray keeps its number, and so do the others.
 
 ---
 
@@ -227,7 +227,7 @@ To wake it, press **Caps+O** again (with the pointer anywhere). Some monitors ig
 
 **Main display, or a monitor off in Windows: tray > Displays.**
 - **Make Monitor 2 the main display** (or back to Monitor 1): the taskbar's clock and most new windows go to the main display.
-- **Turn … off in Windows:** as if you'd unplugged it. Its windows move to the other monitor. **Turn … back on in Windows** brings it back where it was.
+- **Turn … off in Windows:** as if you'd unplugged it. Its windows move to the other monitor. **Turn … back on in Windows** brings it back where it was. (If it ever doesn't, press **Win+P** and choose **Extend**.)
 
 After any of these, a box asks **Keep these display settings?** Click **Keep**, or wait 15 seconds (or click **Go back**) to undo it. That way you can't get stuck with a screen you can't see.
 

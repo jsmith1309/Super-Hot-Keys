@@ -198,9 +198,29 @@ namespace SuperHotKey
         public void ToggleEyeBreaks()
         {
             bool on = !EyeBreaks.Enabled;
-            IniWriter.Set(SettingsPath, "eye_breaks", "enabled", on ? "on" : "off");
+            if (!SaveSetting("eye_breaks", "enabled", on ? "on" : "off")) return;
             LoadSettings(true);
             Notify(on ? "Eye breaks: on (" + EyeBreaks.Status() + ")" : "Eye breaks: off");
+        }
+
+        // Writes one setting into keys.ini (Reload to use it). False, with a message, if the file
+        // can't be changed.
+        public static bool SaveSetting(string section, string name, string value)
+        {
+            try
+            {
+                IniWriter.Set(SettingsPath, section, name, value);
+                return true;
+            }
+            catch (IOException e) { return NotSaved(e); }
+            catch (UnauthorizedAccessException e) { return NotSaved(e); }
+        }
+
+        private static bool NotSaved(Exception e)
+        {
+            Log.Write("Saving to keys.ini failed: " + e.Message);
+            Notify("Not saved. " + e.Message);
+            return false;
         }
 
         public Config Settings
@@ -218,17 +238,22 @@ namespace SuperHotKey
         {
             // Monitors were added, removed or rearranged: old monitor handles are invalid.
             MonitorControl.Forget();
-            Ui(delegate { scheduler.Apply(Settings); });
+            Ui(delegate { scheduler.DisplaysChanged(); WindowTools.DisplaysChanged(); });
         }
 
         private void BuildDisplaysMenu()
         {
             displaysMenu.DropDownItems.Clear();
-            displaysMenu.DropDownItems.Add("Brightness and warmth\u2026  (Caps+B)", null, delegate { DisplayPanel.Show(this, Settings); });
-            ToolStripMenuItem dim = new ToolStripMenuItem("Dim the other monitor  (Caps+I)", null, delegate { DimOverlay.Toggle(); });
+            int on;
+            using (new DpiScope()) on = Displays.All().Count;
+            displaysMenu.DropDownItems.Add("Brightness and warmth\u2026" + KeysFor("display_panel"), null, delegate { DisplayPanel.Show(this, Settings); });
+            ToolStripMenuItem dim = new ToolStripMenuItem("Dim the other monitor" + KeysFor("dim_other"), null, delegate { DimOverlay.Toggle(); });
             dim.Checked = DimOverlay.On;
+            dim.Enabled = on > 1 || DimOverlay.On;
             displaysMenu.DropDownItems.Add(dim);
-            displaysMenu.DropDownItems.Add("Other monitor to sleep / wake  (Caps+O)", null, delegate { DisplayActions.TogglePowerOther(); });
+            ToolStripMenuItem sleep = new ToolStripMenuItem("Other monitor to sleep / wake" + KeysFor("monitor_power"), null, delegate { DisplayActions.TogglePowerOther(); });
+            sleep.Enabled = on > 1;
+            displaysMenu.DropDownItems.Add(sleep);
             List<KeyValuePair<string, Action>> choices = DisplayLayout.Choices();
             if (choices.Count > 0) displaysMenu.DropDownItems.Add(new ToolStripSeparator());
             foreach (KeyValuePair<string, Action> c in choices)
@@ -238,11 +263,18 @@ namespace SuperHotKey
             }
         }
 
+        // "  (Caps+B)": the shortcut that runs this action, or nothing if it has none.
+        private string KeysFor(string action)
+        {
+            Binding b = Settings.Bindings.Find(delegate(Binding x) { return x.Action == action && x.App == null; });
+            return b == null ? "" : "  (" + b.Combo + ")";
+        }
+
         private void BuildWallpaperMenu()
         {
             wallpaperMenu.DropDownItems.Clear();
             Config c = Settings;
-            wallpaperMenu.DropDownItems.Add("Next picture  (Caps+Shift+W)", null, delegate { Wallpaper.Next(true); });
+            wallpaperMenu.DropDownItems.Add("Next picture" + KeysFor("next_wallpaper"), null, delegate { Wallpaper.Next(true); });
             wallpaperMenu.DropDownItems.Add(new ToolStripSeparator());
             List<Display> displays;
             using (new DpiScope()) displays = Displays.All();
@@ -264,7 +296,7 @@ namespace SuperHotKey
                 int m = minutes[i];
                 ToolStripMenuItem item = new ToolStripMenuItem(names[i], null, delegate
                 {
-                    IniWriter.Set(SettingsPath, "wallpaper", "every", m.ToString());
+                    if (!SaveSetting("wallpaper", "every", m.ToString())) return;
                     LoadSettings(true);
                     Notify(m == 0 ? "Wallpaper slideshow: off" : "Wallpaper changes every " + names[Array.IndexOf(minutes, m)].ToLowerInvariant());
                 });
@@ -285,9 +317,9 @@ namespace SuperHotKey
                 dlg.Description = "Wallpaper pictures for " + model;
                 if (!string.IsNullOrEmpty(current) && System.IO.Directory.Exists(current)) dlg.SelectedPath = current;
                 if (dlg.ShowDialog() != DialogResult.OK) return;
-                IniWriter.Set(SettingsPath, "wallpaper", model, dlg.SelectedPath);
+                if (!SaveSetting("wallpaper", model, dlg.SelectedPath)) return;
                 // A folder without an interval yet: start with 30 minutes.
-                if (Settings.WallpaperMinutes == 0) IniWriter.Set(SettingsPath, "wallpaper", "every", "30");
+                if (Settings.WallpaperMinutes == 0) SaveSetting("wallpaper", "every", "30");
                 LoadSettings(true);
                 Wallpaper.Next(true);
             }
@@ -334,11 +366,12 @@ namespace SuperHotKey
             closed = delegate
             {
                 menu.Closed -= closed;
-                // A menu that picks a window (e.g. the windows on one monitor) puts it in Tag.
-                object chosen = menu.Tag;
                 anchor.BeginInvoke((Action)delegate
                 {
                     anchor.Hide();
+                    // A menu that picks a window (e.g. the windows on one monitor) puts it in Tag.
+                    // Read here, not earlier: a menu closes just before its item's Click runs.
+                    object chosen = menu.Tag;
                     if (chosen is IntPtr) WindowTools.Activate((IntPtr)chosen);
                     else if (previous != IntPtr.Zero) Native.SetForegroundWindow(previous);
                 });
@@ -445,7 +478,8 @@ namespace SuperHotKey
 
         private void EnforceLocks()
         {
-            if (map == null) return;
+            // Windows would ignore the correction; trying anyway would use up the two attempts.
+            if (map == null || OutOfReach.Now()) return;
             Config c = map.Config;
             Enforce(VK.NumLock, c.NumLock);
             Enforce(VK.Capital, c.CapsLock);
@@ -475,6 +509,7 @@ namespace SuperHotKey
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
         {
+            if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.SessionUnlock) hook.ForgetHeldKeys();
             if (e.Reason == SessionSwitchReason.SessionLock) Ui(delegate { EyeBreaks.SessionLocked(true); });
             if (e.Reason == SessionSwitchReason.SessionUnlock) Ui(delegate { EyeBreaks.SessionLocked(false); });
             if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect
@@ -605,7 +640,8 @@ namespace SuperHotKey
 
         private static string Preview(string text)
         {
-            string s = text.Replace("{enter}", " \u21B5 ");
+            string s = text.Replace("{enter}", " \u21B5 ").Replace("{date}", "today's date");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\{date:([^}]*)\}", "today's date ($1)");
             return s.Length > 40 ? s.Substring(0, 39) + "\u2026" : s;
         }
 
@@ -744,7 +780,6 @@ namespace SuperHotKey
             Controls.Add(swatch);
 
             timer = new Timer();
-            timer.Interval = 1400;
             timer.Tick += delegate { timer.Stop(); Hide(); };
         }
 
@@ -766,7 +801,10 @@ namespace SuperHotKey
 
         public void ShowText(string text, Color swatchColor)
         {
+            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            label.MaximumSize = new Size(Math.Min(area.Width - 120, Ui.Px(600)), 0); // long messages wrap
             label.Text = text;
+            timer.Interval = Math.Min(8000, 1400 + 50 * Math.Max(0, text.Length - 30)); // and stay longer
             Size s = label.PreferredSize;
             int left = 14;
             if (swatchColor.IsEmpty) swatch.Visible = false;
@@ -780,7 +818,6 @@ namespace SuperHotKey
             }
             label.Location = new Point(left, 9);
             ClientSize = new Size(left + s.Width + 14, s.Height + 18);
-            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Bottom - Height - 60);
             if (!Visible) Show();
             timer.Stop();

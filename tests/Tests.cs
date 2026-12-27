@@ -25,9 +25,14 @@ namespace SuperHotKey.Tests
             Run("app-only shortcuts", AppKeys);
             Run("paste formats", PasteFormats);
             Run("display maths", DisplayMathTests);
+            Run("monitor back in its place", MonitorReturns);
+            Run("saved monitor layout", SavedLayout);
+            Run("monitors switched off", SwitchedOffMonitors);
+            Run("monitor numbers", MonitorNumbers);
             Run("keys.ini editing", IniEditing);
             Run("display and wallpaper settings", DisplaySettings);
             Run("eye breaks", EyeBreakTests);
+            Run("keys held and missed", HeldKeys);
             Run("text templates", Templates);
             Run("argument splitting", ArgSplitting);
             Run("Windows API declarations", ApiDeclarations);
@@ -67,6 +72,14 @@ namespace SuperHotKey.Tests
             Eq("hello world", TextTools.Lower("Hello WORLD"), "lower");
             Eq("Hello World Again", TextTools.Title("hELLO wORLD again"), "title");
             Eq("One. Two! Three? Four", TextTools.Sentence("one. two! three? four"), "sentence");
+            Eq("It\u2019s O\u2019neil\u2019s 3rd And 21st Day", TextTools.Title("it\u2019s o\u2019neil\u2019s 3RD and 21st day"), "title: curly apostrophes, 3rd");
+            Eq("It's Fine", TextTools.Title("it's fine"), "title: straight apostrophe");
+            Eq("\u00C9cole. \"Oui.\" Non", TextTools.Sentence("\u00E9cole. \"oui.\" non"), "sentence: accents and quotes");
+            Eq("  \u201CHello\u201D", TextTools.Sentence("  \u201Chello\u201D"), "sentence: spaces and a quote first");
+            Eq("One\r\ntwo\r\n\r\nThree", TextTools.Sentence("one\r\ntwo\r\n\r\nthree"), "sentence: new paragraph, but not every line");
+            Eq("3 items", TextTools.Sentence("3 items"), "sentence: starts with a number");
+            if (System.Globalization.CultureInfo.CurrentCulture.TwoLetterISOLanguageName == "en")
+                Eq("So I think I'm in, i.e. Yes", TextTools.Sentence("so i think i'm in, i.e. yes"), "sentence: the word I");
             Eq("a\r\nb\r\nc\r\nd", TextTools.FixLinebreaks("a\nb\rc\r\nd"), "fix linebreaks");
             Eq("cba", TextTools.Reverse("abc"), "reverse");
             Eq("b\r\na", TextTools.Reverse("a\r\nb"), "reverse keeps CR LF");
@@ -332,6 +345,233 @@ namespace SuperHotKey.Tests
             Eq(null, Displays.EdidName(new byte[10]), "short EDID");
         }
 
+        private static Dictionary<string, System.Drawing.Point> At(params object[] nameXY)
+        {
+            Dictionary<string, System.Drawing.Point> d = new Dictionary<string, System.Drawing.Point>();
+            for (int i = 0; i < nameXY.Length; i += 3) d[(string)nameXY[i]] = new System.Drawing.Point((int)nameXY[i + 1], (int)nameXY[i + 2]);
+            return d;
+        }
+
+        private static void MonitorReturns()
+        {
+            // The main display (left) was off, so the right one had become main at 0,0.
+            Dictionary<string, System.Drawing.Point> p = DisplayLayout.PlacesWithReturned("A", true, At("A", 0, 0, "B", 3840, 0), At("B", 0, 0));
+            Eq(new System.Drawing.Point(0, 0), p["A"], "main display is back at 0,0");
+            Eq(new System.Drawing.Point(3840, 0), p["B"], "the other one is on its right again");
+
+            // The second display was off: the main one never moved.
+            p = DisplayLayout.PlacesWithReturned("B", false, At("A", 0, 0, "B", 3840, 200), At("A", 0, 0));
+            Eq(new System.Drawing.Point(0, 0), p["A"], "main display stays");
+            Eq(new System.Drawing.Point(3840, 200), p["B"], "second display back where it was");
+
+            // Main display on the right, the other to its left (negative position).
+            p = DisplayLayout.PlacesWithReturned("A", true, At("A", 0, 0, "B", -1080, -100), At("B", 0, 0));
+            Eq(new System.Drawing.Point(0, 0), p["A"], "right-hand main display back at 0,0");
+            Eq(new System.Drawing.Point(-1080, -100), p["B"], "the other one is on its left again");
+
+            // Three displays, the main one off: both others keep their places.
+            p = DisplayLayout.PlacesWithReturned("A", true, At("A", 0, 0, "B", 3840, 0, "C", 4920, 0), At("B", 0, 0, "C", 1080, 0));
+            Eq(new System.Drawing.Point(3840, 0), p["B"], "three displays: second");
+            Eq(new System.Drawing.Point(4920, 0), p["C"], "three displays: third");
+
+            True(DisplayLayout.PlacesWithReturned("A", true, At("A", 0, 0, "B", 3840, 0), At("C", 0, 0)) == null, "no neighbour from before: null");
+        }
+
+        // Monitors that are showing the output start with '*'.
+        private static DisplayOutput Out(string device, bool attached, params string[] monitors)
+        {
+            DisplayOutput o = new DisplayOutput();
+            o.DeviceName = device;
+            o.Attached = attached;
+            foreach (string m in monitors)
+            {
+                o.Monitors.Add(m.TrimStart('*'));
+                if (m[0] == '*') o.Active.Add(m.TrimStart('*'));
+            }
+            return o;
+        }
+
+        private static string Off(params DisplayOutput[] outputs)
+        {
+            List<string> s = new List<string>();
+            foreach (KeyValuePair<string, string> p in Displays.SwitchedOff(new List<DisplayOutput>(outputs))) s.Add(p.Key + " on " + p.Value);
+            return string.Join(", ", s.ToArray());
+        }
+
+        private static void SwitchedOffMonitors()
+        {
+            // As Windows really lists it: B is off, and appears under every output, first on the busy one.
+            DisplayOutput busy = Out("D1", true, "B", "*A");
+            Eq("A", busy.Monitor, "the active monitor, not the first one listed");
+            Eq("B on D2", Off(busy, Out("D2", false, "B"), Out("D3", false, "B"), Out("D4", false, "B")), "one monitor off: listed once");
+            Eq("", Off(Out("D1", true, "*A"), Out("D2", true, "*B"), Out("D3", false), Out("D4", false)), "all on: none listed");
+            Eq("", Off(Out("D1", true, "*A"), Out("D2", true, "*B"), Out("D3", false, "a", "B")), "a monitor that's on is never listed");
+            Eq("B on D2, C on D3", Off(Out("D1", true, "B", "C", "*A"), Out("D2", false, "B", "C"), Out("D3", false, "B", "C"), Out("D4", false, "B", "C")), "two off: an output each");
+            Eq("", Off(Out("D1", true, "*A", "*B"), Out("D2", false, "A", "B")), "same picture on both: both are on");
+            Eq(null, Out("D1", true).Monitor, "no monitor known");
+        }
+
+        // Takes the hook's work without doing it: no real keys are sent.
+        private sealed class NoHost : IHost
+        {
+            public void Post(Action work) { }
+            public void Ui(Action work) { }
+            public void TogglePause() { }
+            public void Reload() { }
+            public void KeepAwake(int minutes) { }
+            public void ShowPopup(System.Windows.Forms.ContextMenuStrip menu) { }
+            public void ShowInfoList(string name) { }
+            public Config Settings { get { return new Config(); } }
+            public void ToggleEyeBreaks() { }
+        }
+
+        private static KeyboardHook testHook;
+        private static uint testTime;
+        private static readonly List<string> fired = new List<string>();
+
+        // Presses ('+') and releases ('-') keys, e.g. "+Caps +H -H". Returns which were kept from the
+        // apps ("1" or "0" for each) and what ran.
+        private static string Keys(string keys)
+        {
+            fired.Clear();
+            StringBuilder swallowed = new StringBuilder();
+            foreach (string k in keys.Split(' '))
+            {
+                string name = k.Substring(1);
+                int vk = name == "Caps" ? VK.Capital : name == "`" ? VK.Backtick : name[0];
+                Native.KBDLLHOOKSTRUCT s = new Native.KBDLLHOOKSTRUCT();
+                s.vkCode = (uint)vk;
+                s.time = testTime += 20;
+                swallowed.Append(testHook.Handle(vk, k[0] == '-', s) ? '1' : '0');
+            }
+            return swallowed + (fired.Count > 0 ? " " + string.Join(" ", fired.ToArray()) : "");
+        }
+
+        // Holds keys for a while with the hook's message loop running, then presses others.
+        private static string AfterHolding(string hold, bool outOfReach, string then)
+        {
+            string result = null;
+            uint id = 0;
+            System.Threading.ManualResetEvent started = new System.Threading.ManualResetEvent(false);
+            testHook.KeysOutOfReach = delegate { return outOfReach; };
+            System.Threading.Thread t = new System.Threading.Thread(delegate()
+            {
+                id = Native.GetCurrentThreadId();
+                Keys(hold);
+                testHook.WatchHeldKeys();
+                started.Set();
+                testHook.Loop();
+                result = Keys(then);
+                testHook.WatchHeldKeys();
+            });
+            t.Start();
+            started.WaitOne();
+            System.Threading.Thread.Sleep(350);
+            Native.PostThreadMessage(id, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            t.Join(5000);
+            return result;
+        }
+
+        private static void HeldKeys()
+        {
+            Config c = Config.Parse("[keys]\n` = mouse_key left\nCaps+H = topmost\nCaps+A = reload\nCaps+A+1 = sleep\n");
+            foreach (Binding b in c.Bindings)
+            {
+                ActionDef d = new ActionDef();
+                d.Run = delegate(IHost h, Binding x, Phase p) { if (p != Phase.Repeat) fired.Add(x.Combo + (p == Phase.Up ? "-" : "+")); };
+                b.Def = d;
+            }
+            testHook = new KeyboardHook(new NoHost());
+            testHook.Map = new KeyMap(c);
+            testTime = 100000;
+            Eq("1111 Caps+H+ Caps+H-", Keys("+Caps +H -H -Caps"), "Caps+H");
+
+            // CapsLock's release was missed.
+            Keys("+Caps");
+            testTime += 10000;
+            Eq("11 Caps+H+ Caps+H-", Keys("+H -H"), "10 s later CapsLock may still be held");
+            testTime += 31000;
+            Eq("00", Keys("+H -H"), "after 30 s of silence it isn't: h is typed");
+            Keys("+Caps");
+            testHook.ForgetHeldKeys();
+            Eq("00", Keys("+H -H"), "after the lock screen it isn't either");
+            Keys("+`");
+            testHook.ForgetHeldKeys();
+            Eq("0 `-", Keys("+G"), "the mouse button held then is let go");
+            Keys("-G");
+            Eq("11 `+ `-", Keys("+` -`"), "and works again");
+
+            // Released while an admin window was in front: noticed by itself, on the hook's own thread.
+            Eq("00", AfterHolding("+Caps", true, "+H -H"), "CapsLock let go over an admin window: h is typed");
+            Eq("0 `-", AfterHolding("+`", true, "+G"), "the mouse button too");
+            Keys("-G");
+            Eq("11 Caps+H+ Caps+H-", AfterHolding("+Caps", false, "+H -H"), "still held in a normal window: Caps+H");
+            Keys("-Caps");
+            int own = OutOfReach.Level((uint)System.Diagnostics.Process.GetCurrentProcess().Id);
+            True(own >= 0x2000 && own < 0x4000, "our own rights can be read");
+            True(OutOfReach.Level(4) > own, "Windows' own processes are above us");
+
+            // The first key of a chord: its release was missed.
+            Keys("+Caps +A -Caps");
+            testHook.ForgetHeldKeys();
+            Eq("1111 Caps+A+ Caps+A-", Keys("+Caps +A -A -Caps"), "Caps+A runs once");
+            Eq("00", Keys("+A -A"), "and a types again");
+
+            // Pressed during an eye break, still held when it ends.
+            EyeBreaks.Blocking = true;
+            try { Eq("11", Keys("+Caps +G"), "kept from the apps during a break"); }
+            finally { EyeBreaks.Blocking = false; }
+            Eq("1111", Keys("+Caps +G -G -Caps"), "and until released afterwards");
+            Eq("00", Keys("+G -G"), "then typing works");
+        }
+
+        private static string Numbered(Dictionary<string, System.Drawing.Point> full, params string[] on)
+        {
+            return string.Join(" ", Array.ConvertAll(Displays.Numbers(new List<string>(on), full), delegate(int i) { return i.ToString(); }));
+        }
+
+        private static void MonitorNumbers()
+        {
+            Dictionary<string, System.Drawing.Point> two = At("A", 0, 0, "B", 3840, 0), three = At("C", 1920, 0, "A", -1080, 0, "B", 0, 0);
+            Eq("1 2", Numbered(null, "A", "B"), "all on: left to right");
+            Eq("2", Numbered(two, "B"), "Monitor 1 turned off: the other is still Monitor 2");
+            Eq("1", Numbered(two, "a"), "Monitor 2 turned off");
+            Eq("1 3", Numbered(three, "A", "C"), "the middle one of three turned off");
+            Eq("1 2", Numbered(two, "new", "B"), "a new monitor takes the free number");
+            Eq("1 2 3", Numbered(two, "A", "B", "new"), "or the next one");
+        }
+
+        private static void SavedLayout()
+        {
+            const string A = @"\\?\DISPLAY#ABC0001#5&2a1bd8c&0&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+            const string B = @"\\?\DISPLAY#ABC0002#5&2a1bd8c&0&UID4354#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
+            Remembered r = new Remembered();
+            r.Width = 1080; r.Height = 1920; r.Rotation = 3; r.Hertz = 60; r.Bits = 32; r.Primary = true; r.Name = "Monitor 2";
+            r.Positions = At(A, 0, 0, B, -3840, 120);
+            Dictionary<string, Remembered> all = new Dictionary<string, Remembered>();
+            all[A] = r;
+            string text = RememberedLayouts.Format(all);
+
+            Dictionary<string, Remembered> back = RememberedLayouts.Parse(text);
+            Eq(1, back.Count, "one monitor saved and read");
+            Remembered x = back[A.ToLowerInvariant()];
+            Eq("1080 1920 3 60 32 True", string.Join(" ", new object[] { x.Width, x.Height, x.Rotation, x.Hertz, x.Bits, x.Primary }), "mode and main display");
+            Eq("Monitor 2", x.Name, "its name in the menu");
+            Eq(null, RememberedLayouts.Parse(text.Replace("name = Monitor 2", ""))[A].Name, "a file without the name still works");
+            Eq(2, x.Positions.Count, "both positions");
+            Eq(new System.Drawing.Point(0, 0), x.Positions[A], "its own position");
+            Eq(new System.Drawing.Point(-3840, 120), x.Positions[B], "the other's position (negative)");
+
+            // After a restart: the main display goes back to 0,0 with the other on its left.
+            Dictionary<string, System.Drawing.Point> p = DisplayLayout.PlacesWithReturned(A, x.Primary, x.Positions, At(B, 0, 0));
+            Eq(new System.Drawing.Point(-3840, 120), p[B], "places worked out from the saved file");
+
+            Eq(0, RememberedLayouts.Parse("").Count, "empty file");
+            Eq(0, RememberedLayouts.Parse("rubbish\n= 5\n[off: ]\nmode = x").Count, "damaged file");
+            Eq(0, RememberedLayouts.Parse(text.Replace("mode = 1080", "mode = 0")).Count, "a size of 0 is left out");
+            Eq(0, RememberedLayouts.Parse(text.Replace("place = 0 0", "place = 0")).Count, "without its own position: left out");
+        }
+
         private static void IniEditing()
         {
             string ini = "; top\r\n[settings]\r\nnumlock = on\r\n\r\n[Wallpaper]\r\nevery = 30   ; minutes\r\nMonitor 1 = C:\\Old\r\n\r\n[keys]\r\nWin+B = app chrome x\r\n";
@@ -345,6 +585,14 @@ namespace SuperHotKey.Tests
             True(d.Contains("DAY = 60% 6000K") || d.Contains("day = 60% 6000K"), "section and name matched ignoring case and spaces");
             True(!d.Contains("70% 6500K"), "old value gone");
             Eq(Config.Parse(d).Errors.Count, 0, "edited file still parses");
+
+            // Written twice: the last one counts when the file is read, so that's the one to change.
+            string twice = "[wallpaper]\nevery = 5\nevery = 10\n[keys]\n[wallpaper]\nevery = 15\n[snippets]\n";
+            Eq(60, Config.Parse(IniWriter.Update(twice, "wallpaper", "every", "60")).WallpaperMinutes, "setting there twice: the change counts");
+            string added = IniWriter.Update(twice, "wallpaper", "Monitor 1", "C:\\P");
+            Eq("C:\\P", Config.Parse(added).WallpaperFolders["Monitor 1"], "section there twice: a new setting is read");
+            string boxes = "[display: Monitor 1]\nday = 10%\n[display: Monitor 1]\nday = 20%\n";
+            Eq(33, Config.Parse(IniWriter.Update(boxes, "display: Monitor 1", "day", "33%")).Profiles["Monitor 1"].DayBrightness, "monitor section there twice: the first counts");
         }
 
         private static void DisplaySettings()
@@ -369,11 +617,22 @@ namespace SuperHotKey.Tests
             Eq(30, c.WallpaperMinutes, "wallpaper interval");
             Eq("D:\\Pictures\\Tall", c.WallpaperFolders["monitor 2"], "wallpaper folder, quotes removed");
 
+            Eq(1, Config.Parse("[wallpaper]\nMonitr 1 = C:\\P\n").Errors.Count, "misspelled monitor in [wallpaper]");
+            Eq(1, Config.Parse("[display: Monitor One]\nday = 50%\n").Errors.Count, "misspelled monitor section");
+            string some = "[display]\nschedule = 07:00 21:00\n[display: Monitor 1]\nday = 70%\n[wallpaper]\nevery = 5\nMonitor 1 = C:\\P\n";
+            Eq(Config.Parse(some).DisplaySettings(), Config.Parse(some + "[eye_breaks]\nenabled = on\n").DisplaySettings(), "other settings don't count as a display change");
+            True(Config.Parse(some).DisplaySettings() != Config.Parse(some.Replace("70%", "71%")).DisplaySettings(), "a changed day setting does");
+            True(Config.Parse(some).WallpaperSettings() != Config.Parse(some.Replace("every = 5", "every = 30")).WallpaperSettings(), "a changed wallpaper interval does");
+
             Config t = Config.Parse("[display]\nschedule = 06:30 22:00\n");
             Eq(ScheduleMode.Times, t.Schedule, "times schedule");
             Eq(390, t.DayStart, "day start");
             Eq(1320, t.NightStart, "night start");
 
+            Eq(0, Config.Parse("[keys]\nCaps+1 = brightness + ALL\n[ = send x\n").Errors.Count, "ALL in capitals; [ as a key");
+            Config s = Config.Parse("[snippets]\n\";date\" = x\n\";da\" = y\n\";mail\" = z\n");
+            Eq(1, s.Errors.Count, "a trigger that can never run is reported");
+            Eq(2, s.Snippets.Count, "and left out");
             Config k = Config.Parse("[keys]\nCaps+= = brightness +\nCaps+- = brightness -10 all\nCaps+0 = brightness 50%\nCaps+9 = brightness up\n");
             Eq(1, k.Errors.Count, "bad brightness argument rejected");
             int[] plus = (int[])k.Bindings[0].Data;

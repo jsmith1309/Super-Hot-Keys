@@ -38,7 +38,7 @@ namespace SuperHotKey
             schedule.EveryMinutes = c.BreakEveryMinutes;
             schedule.LengthSeconds = c.BreakLengthSeconds;
             schedule.WarnSeconds = c.BreakWarnSeconds;
-            if (changed) Handle(schedule.Reschedule(Now()));
+            if (changed) Handle(schedule.Reschedule(Now()), "settings changed");
             timer.Start();
         }
 
@@ -58,7 +58,7 @@ namespace SuperHotKey
 
         public static void BreakNow()
         {
-            Handle(schedule.StartNow(Now()));
+            Handle(schedule.StartNow(Now()), "started by hand");
         }
 
         public static void SessionLocked(bool isLocked)
@@ -68,7 +68,7 @@ namespace SuperHotKey
 
         public static void Suspending()
         {
-            Handle(schedule.Suspended());
+            Handle(schedule.Suspended(), "PC going to sleep");
         }
 
         public static void Stop()
@@ -78,9 +78,11 @@ namespace SuperHotKey
             CloseScreens();
         }
 
+        // Milliseconds since the PC started, not the time of day: setting the clock back during a
+        // break must not make the break longer.
         private static long Now()
         {
-            return DateTime.UtcNow.Ticks / TimeSpan.TicksPerMillisecond;
+            return (long)(System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
         }
 
         private static int IdleSeconds()
@@ -94,7 +96,9 @@ namespace SuperHotKey
         private static void Tick()
         {
             if (config == null) return;
-            Handle(schedule.Tick(Now(), IdleSeconds(), locked));
+            int idle = IdleSeconds();
+            Handle(schedule.Tick(Now(), idle, locked), string.Format("schedule; idle {0} s, locked {1}, away {2}", idle, locked, schedule.Away));
+            if (schedule.State == BreakState.Warning || schedule.State == BreakState.Break) Verify();
             if (schedule.State == BreakState.Break)
             {
                 // Stay above everything, including windows that make themselves topmost later.
@@ -102,8 +106,9 @@ namespace SuperHotKey
             }
         }
 
-        private static void Handle(BreakEvent e)
+        private static void Handle(BreakEvent e, string why)
         {
+            if (e != BreakEvent.None) Log.Trace(string.Format("eye break: {0} ({1})", e, why));
             switch (e)
             {
                 case BreakEvent.ShowWarning: ShowNotices(); break;
@@ -113,17 +118,25 @@ namespace SuperHotKey
             }
         }
 
+        // Windows are created and placed in physical pixels, monitor by monitor (Screen.AllScreens
+        // gives coordinates scaled for the main monitor, which put the second monitor's window on
+        // the wrong screen when the monitors have different scaling).
         private static void ShowNotices()
         {
             CloseNotices();
-            foreach (Screen s in Screen.AllScreens)
+            using (new DpiScope())
             {
-                BreakNotice n = new BreakNotice(s.WorkingArea, schedule.NextAt, config.BreakAllowSkip);
-                n.StartNow += delegate { BreakNow(); };
-                n.Postpone += delegate { Handle(schedule.Postpone(Now())); };
-                notices.Add(n);
-                n.Show();
+                foreach (Display d in Displays.All())
+                {
+                    BreakNotice n = new BreakNotice(d.Work, d.Scale, schedule.NextAt, config.BreakAllowSkip);
+                    n.StartNow += delegate { BreakNow(); };
+                    n.Postpone += delegate { Handle(schedule.Postpone(Now()), "postponed"); };
+                    notices.Add(n);
+                    n.ShowPlaced();
+                }
             }
+            reported = false;
+            LogPlacement("warning");
         }
 
         private static void CloseNotices()
@@ -135,18 +148,23 @@ namespace SuperHotKey
         private static void ShowScreens()
         {
             CloseScreens();
-            Point cursor = Cursor.Position;
             BreakScreen main = null;
-            foreach (Screen s in Screen.AllScreens)
+            using (new DpiScope())
             {
-                BreakScreen b = new BreakScreen(s.Bounds, schedule.EndsAt, config.BreakLengthSeconds, config.BreakMessage, config.BreakAllowSkip);
-                b.Skip += delegate { Handle(schedule.EndNow(Now())); };
-                screens.Add(b);
-                b.Show();
-                if (s.Bounds.Contains(cursor)) main = b;
+                List<Display> all = Displays.All();
+                Display atCursor = Displays.AtCursor(all);
+                foreach (Display d in all)
+                {
+                    BreakScreen b = new BreakScreen(d.Bounds, d.Scale, schedule.EndsAt, config.BreakLengthSeconds, config.BreakMessage, config.BreakAllowSkip);
+                    b.Skip += delegate { Handle(schedule.EndNow(Now()), "skipped"); };
+                    screens.Add(b);
+                    b.ShowPlaced();
+                    if (d == atCursor) main = b;
+                }
             }
             Blocking = true;
-            Log.Trace(string.Format("eye break ({0} s)", config.BreakLengthSeconds));
+            reported = false;
+            LogPlacement(string.Format("break ({0} s)", config.BreakLengthSeconds));
             // The screen under the pointer takes the keyboard, away from the app in use.
             if (main != null)
             {
@@ -161,6 +179,149 @@ namespace SuperHotKey
             Blocking = false;
             foreach (BreakScreen b in screens) { b.AllowClose = true; b.Close(); b.Dispose(); }
             screens.Clear();
+        }
+
+        // ---- diagnostics: if a warning or break ever looks wrong, the log says why ----
+
+        private static bool reported; // one report (with screenshots) per warning or break
+
+        private static List<KeyValuePair<Form, Native.RECT>> Windows()
+        {
+            List<KeyValuePair<Form, Native.RECT>> list = new List<KeyValuePair<Form, Native.RECT>>();
+            foreach (BreakNotice n in notices) list.Add(new KeyValuePair<Form, Native.RECT>(n, n.Place));
+            foreach (BreakScreen b in screens) list.Add(new KeyValuePair<Form, Native.RECT>(b, b.Place));
+            return list;
+        }
+
+        private static string Rect(Native.RECT r)
+        {
+            return string.Format("({0},{1})-({2},{3})", r.Left, r.Top, r.Right, r.Bottom);
+        }
+
+        // The monitors, where each window was meant to go and where Windows put it.
+        private static void LogPlacement(string what)
+        {
+            try
+            {
+                using (new DpiScope())
+                {
+                    List<Display> all = Displays.All();
+                    Display cur = Displays.AtCursor(all);
+                    System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                    sb.AppendFormat("eye break: showing {0}; pointer on {1}; dimming {2}; monitors:", what, cur.Name, DimOverlay.On ? "on" : "off");
+                    foreach (Display d in all) sb.AppendFormat(" {0} {1} x{2}", d.Name, Rect(d.Bounds), d.Scale);
+                    foreach (KeyValuePair<Form, Native.RECT> w in Windows())
+                    {
+                        Native.RECT r;
+                        Native.GetWindowRect(w.Key.Handle, out r);
+                        sb.AppendFormat("; {0} at {1}{2}", w.Key.Text, Rect(r), SameRect(r, w.Value) ? "" : " (meant " + Rect(w.Value) + ")");
+                    }
+                    Log.Trace(sb.ToString());
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Write("eye break: placement log failed: " + e.Message);
+            }
+        }
+
+        private static bool SameRect(Native.RECT a, Native.RECT b)
+        {
+            return a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
+        }
+
+        // Every second while a warning or break is up: each window still visible, in place, and
+        // actually what shows at its centre? The first problem is logged with what covers it,
+        // and a screenshot of each monitor is saved to the "diagnostics" folder.
+        private static void Verify()
+        {
+            if (reported) return;
+            try
+            {
+                List<string> problems = new List<string>();
+                using (new DpiScope())
+                {
+                    foreach (KeyValuePair<Form, Native.RECT> w in Windows())
+                    {
+                        Form f = w.Key;
+                        if (f.IsDisposed || !f.IsHandleCreated) continue;
+                        Native.RECT r;
+                        Native.GetWindowRect(f.Handle, out r);
+                        if (!Native.IsWindowVisible(f.Handle)) problems.Add(f.Text + " is hidden");
+                        else if (!SameRect(r, w.Value)) problems.Add(string.Format("{0} moved to {1}, meant {2}", f.Text, Rect(r), Rect(w.Value)));
+                        IntPtr above = CoveredBy(f.Handle, w.Value);
+                        if (above != IntPtr.Zero) problems.Add(string.Format("{0} at {1} is covered by {2}", f.Text, Rect(w.Value), Describe(above)));
+                    }
+                }
+                if (problems.Count == 0) return;
+                reported = true;
+                string shots = SaveScreenshots();
+                Log.Write("eye break problem: " + string.Join("; ", problems.ToArray()) + (shots != null ? "; screenshots: " + shots : ""));
+                LogPlacement("state when the problem was found");
+            }
+            catch (Exception e)
+            {
+                Log.Write("eye break: check failed: " + e.Message);
+            }
+        }
+
+        // The first visible window stacked above this one that covers a quarter of it or more
+        // (see-through layers such as the dimming count: they don't take clicks but do darken
+        // what's below). A small always-on-top window, such as a clock, is no problem.
+        private static IntPtr CoveredBy(IntPtr hwnd, Native.RECT area)
+        {
+            for (IntPtr h = Native.GetWindow(hwnd, 3 /* GW_HWNDPREV */); h != IntPtr.Zero; h = Native.GetWindow(h, 3))
+            {
+                if (!Native.IsWindowVisible(h)) continue;
+                int cloaked;
+                if (Native.DwmGetWindowAttribute(h, Native.DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0) continue;
+                Native.RECT r;
+                if (!Native.GetWindowRect(h, out r) || r.Right <= r.Left || r.Bottom <= r.Top) continue;
+                long w = Math.Min(r.Right, area.Right) - Math.Max(r.Left, area.Left);
+                long t = Math.Min(r.Bottom, area.Bottom) - Math.Max(r.Top, area.Top);
+                if (w > 0 && t > 0 && w * t * 4 >= (long)(area.Right - area.Left) * (area.Bottom - area.Top)) return h;
+            }
+            return IntPtr.Zero;
+        }
+
+        private static string Describe(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return "nothing";
+            System.Text.StringBuilder cls = new System.Text.StringBuilder(128);
+            Native.GetClassName(hwnd, cls, cls.Capacity);
+            return string.Format("a window [{0}] of {1}", cls, ProcessNames.OfWindow(hwnd) ?? "?");
+        }
+
+        private static string SaveScreenshots()
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "diagnostics");
+                System.IO.Directory.CreateDirectory(dir);
+                string stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
+                using (new DpiScope())
+                {
+                    foreach (Display d in Displays.All())
+                    {
+                        using (Bitmap bmp = new Bitmap(d.Width, d.Height))
+                        {
+                            using (Graphics g = Graphics.FromImage(bmp))
+                                g.CopyFromScreen(d.Bounds.Left, d.Bounds.Top, 0, 0, new Size(d.Width, d.Height));
+                            bmp.Save(System.IO.Path.Combine(dir, string.Format("eyebreak {0} {1}.png", stamp, d.Name)), System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                    }
+                }
+                // Keep the newest 20 (the names sort by date).
+                string[] shots = System.IO.Directory.GetFiles(dir, "eyebreak *.png");
+                Array.Sort(shots, StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < shots.Length - 20; i++) System.IO.File.Delete(shots[i]);
+                return System.IO.Path.Combine(dir, "eyebreak " + stamp + " *.png");
+            }
+            catch (Exception e)
+            {
+                Log.Write("eye break: screenshot failed: " + e.Message);
+                return null;
+            }
         }
 
         internal static long NowMs()
@@ -209,10 +370,17 @@ namespace SuperHotKey
         private readonly DateTime started = DateTime.UtcNow;
         private Rectangle skipRect;
         private bool skipHover;
+        private readonly float scale;
+        private readonly Native.RECT place;
+        private int frames;
+
+        public Native.RECT Place { get { return place; } }
         private static readonly Color Background = Color.FromArgb(0x0b, 0x0c, 0x10);
 
-        public BreakScreen(Rectangle bounds, long endsAt, int lengthSeconds, string message, bool allowSkip)
+        public BreakScreen(Native.RECT place, float scale, long endsAt, int lengthSeconds, string message, bool allowSkip)
         {
+            this.place = place;
+            this.scale = scale;
             this.endsAt = endsAt;
             this.lengthSeconds = lengthSeconds;
             this.message = message;
@@ -220,7 +388,7 @@ namespace SuperHotKey
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            Bounds = bounds;
+            Bounds = new Rectangle(place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top);
             TopMost = true;
             BackColor = Background;
             Text = "Eye break";
@@ -229,7 +397,11 @@ namespace SuperHotKey
             KeyDown += delegate(object s, KeyEventArgs e) { e.Handled = true; e.SuppressKeyPress = true; };
 
             frame.Interval = 40;
-            frame.Tick += delegate { Invalidate(); };
+            frame.Tick += delegate
+            {
+                Invalidate();
+                if (++frames % 6 == 0) KeepOnTop(); // a few times a second: stay above everything
+            };
             frame.Start();
         }
 
@@ -247,6 +419,13 @@ namespace SuperHotKey
         {
             if (IsHandleCreated)
                 Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        }
+
+        // Call inside a DpiScope: the window is created and placed in physical pixels.
+        public void ShowPlaced()
+        {
+            Show();
+            Native.SetWindowPos(Handle, Native.HWND_TOPMOST, place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top, 0);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -280,7 +459,7 @@ namespace SuperHotKey
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            float f = Ui.Factor;
+            float f = scale; // this monitor's own scaling, like a browser page on it
             float cx = ClientSize.Width / 2f, cy = ClientSize.Height / 2f;
             double t = (DateTime.UtcNow - started).TotalSeconds;
             double fadeIn = Math.Min(1, t / 0.6);
@@ -303,7 +482,11 @@ namespace SuperHotKey
             // The column, as in Desktop Clock: kicker 13px (line 1.4), gap 10, count 120px
             // (line 1), gap 10, message 18px (line 1.4, margins 4 / 18), gap 10, bar 3px,
             // then Skip (margin 28, 14px text, padding 6 x 18).
+            // A long message takes several lines.
+            float msgW = Math.Min(640 * f, ClientSize.Width - 48 * f);
             float kickerH = 13 * 1.4f, countH = 120, msgH = 18 * 1.4f, skipH = 14 * 1.4f + 12;
+            using (Font msg = new Font("Segoe UI", 18 * f, GraphicsUnit.Pixel))
+                msgH = Math.Max(msgH, g.MeasureString(message, msg, new SizeF(msgW, 10000), StringFormat.GenericTypographic).Height / f);
             float total = kickerH + 10 + countH + 10 + 4 + msgH + 18 + 10 + 3 + (allowSkip ? 10 + 28 + skipH : 0);
             float y = cy - total * f / 2;
             int a = (int)(255 * fadeIn);
@@ -330,7 +513,8 @@ namespace SuperHotKey
                 center.FormatFlags = (center.FormatFlags | StringFormatFlags.NoClip | StringFormatFlags.NoWrap) & ~StringFormatFlags.LineLimit;
                 g.DrawString(count, big, countBrush, new RectangleF(0, rowMid - lineH / 2, ClientSize.Width, lineH), center);
                 y += (countH + 10 + 4) * f;
-                g.DrawString(message, msg, msgBrush, new RectangleF(cx - 320 * f, y, 640 * f, msgH * f), center);
+                center.FormatFlags &= ~StringFormatFlags.NoWrap;
+                g.DrawString(message, msg, msgBrush, new RectangleF(cx - msgW / 2, y, msgW, msgH * f + 1), center);
                 y += (msgH + 18 + 10) * f;
             }
 
@@ -419,9 +603,14 @@ namespace SuperHotKey
         private readonly Timer timer = new Timer();
         private readonly DateTime shown = DateTime.UtcNow;
         private static readonly Color Back = Color.FromArgb(0x16, 0x18, 0x1e);
+        private readonly float scale;
+        private Native.RECT place;
 
-        public BreakNotice(Rectangle workArea, long startsAt, bool allowPostpone)
+        public Native.RECT Place { get { return place; } }
+
+        public BreakNotice(Native.RECT workArea, float scale, long startsAt, bool allowPostpone)
         {
+            this.scale = scale;
             this.startsAt = startsAt;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -429,15 +618,20 @@ namespace SuperHotKey
             TopMost = true;
             BackColor = Back;
             Text = "Eye break soon";
-            Font = new Font("Segoe UI", 10f);
+            Font = new Font("Segoe UI", 14 * scale, GraphicsUnit.Pixel);
             int w = Scale(allowPostpone ? 440 : 360), h = Scale(64);
-            Bounds = new Rectangle(workArea.Left + (workArea.Width - w) / 2, workArea.Top + Scale(16), w, h);
+            int areaW = workArea.Right - workArea.Left;
+            place.Left = workArea.Left + (areaW - w) / 2;
+            place.Top = workArea.Top + Scale(16);
+            place.Right = place.Left + w;
+            place.Bottom = place.Top + h;
+            Bounds = new Rectangle(place.Left, place.Top, w, h);
             using (GraphicsPath p = Rounded(new Rectangle(0, 0, w, h), Scale(14))) Region = new Region(p);
 
             text.AutoSize = false;
             text.ForeColor = Color.FromArgb(0xe6, 0xe9, 0xef);
             text.TextAlign = ContentAlignment.MiddleLeft;
-            text.SetBounds(Scale(32), 0, Scale(150), h);
+            text.SetBounds(Scale(32), Scale(4), Scale(150), h - Scale(8)); // clear of the border
             Controls.Add(text);
 
             int x = w - Scale(10);
@@ -457,14 +651,28 @@ namespace SuperHotKey
             Controls.Add(now);
 
             timer.Interval = 250;
-            timer.Tick += delegate { Update(); Invalidate(); };
+            timer.Tick += delegate
+            {
+                Update();
+                Invalidate();
+                // Stay above everything, e.g. the dimming layer, until the break starts.
+                if (IsHandleCreated)
+                    Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+            };
             timer.Start();
             Update();
         }
 
         private int Scale(int v)
         {
-            return Ui.Px(v);
+            return (int)Math.Round(v * scale);
+        }
+
+        // Call inside a DpiScope: the window is created and placed in physical pixels.
+        public void ShowPlaced()
+        {
+            Show();
+            Native.SetWindowPos(Handle, Native.HWND_TOPMOST, place.Left, place.Top, place.Right - place.Left, place.Bottom - place.Top, Native.SWP_NOACTIVATE);
         }
 
         private Button MakeButton(string caption)
@@ -475,7 +683,7 @@ namespace SuperHotKey
             b.FlatAppearance.BorderColor = Color.FromArgb(0x3a, 0x41, 0x50);
             b.BackColor = Color.FromArgb(0x2a, 0x2f, 0x3a);
             b.ForeColor = Color.FromArgb(0xe6, 0xe9, 0xef);
-            b.Font = new Font("Segoe UI", 9f);
+            b.Font = new Font("Segoe UI", 12 * scale, GraphicsUnit.Pixel);
             b.Padding = new Padding(4, 0, 4, 0);
             b.TabStop = false;
             b.Cursor = Cursors.Hand;

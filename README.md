@@ -5,7 +5,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 **Using SuperHotKey:** see the [user guide](USER_GUIDE.md) and the one-page [feature list](FEATURES.md). This README is the technical reference (every key name and action, building, the test checklist).
 
 - **Left-click** the tray icon (a blue **S**) for the list of every shortcut.
-- **Right-click** it for: Show shortcuts, your reference lists (e.g. Fn keys Shortcuts), Pause, Keep awake, **Start with Windows**, Open settings, Reload settings, Exit.
+- **Right-click** it for: Show shortcuts, your reference lists (e.g. Fn keys Shortcuts), Pause, Keep awake, **Start with Windows**, Eye breaks, Take an eye break now, Displays, Wallpaper, Open settings, Reload settings, Exit.
 - **Start with Windows** (a tick in that menu) puts a `SuperHotKey.lnk` shortcut in your Startup folder, so SuperHotKey starts when you log on, with your normal rights. Untick it to remove the shortcut. If you move the exe, untick and tick it again to update the shortcut.
 - The icon turns **grey** while paused, and gets an **amber dot** while keep-awake is on.
 
@@ -85,20 +85,22 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `case_menu` | none | |
 | `paste_plain` | none | |
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
-| `topmost`, `next_monitor`, `keep_awake` | none | |
+| `sleep`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
 | `keep_awake` | nothing (on/off), or minutes | `keep_awake 30` |
 | `paste_menu`, `window_hopper`, `monitor_windows`, `rescue_windows`, `minimize_monitor`, `jump_pointer`, `lock_pointer` | none | |
 | `color_picker` | optional `hex` (default) or `rgb` | `color_picker rgb` |
 | `swap_windows` | nothing, or `all` | `swap_windows all` |
 | `screenshot_monitor` | optional folder to save to | `screenshot_monitor "D:\Shots"` |
+| `brightness` | `+` or `-` (by `brightness_step`), `+N`, `-N` or a percentage; then optionally `all` | `brightness +`, `brightness 50% all` |
+| `display_panel`, `monitor_power`, `dim_other`, `next_wallpaper` | none | |
+| `eye_break` | nothing (a break now), or `toggle` (eye breaks on/off) | `eye_break toggle` |
 
 **Chords:** modifiers plus two keys held together, e.g. `Caps+A+H`: hold CapsLock and A, then press H. When A has chords, `Caps+A` on its own runs when you let go of A without pressing a second key. Press the first key (A) before the second; if H lands first, it does its own thing (here: Left arrow).
 
 **App-only shortcuts:** put lines in a `[keys: PROCESS_NAME]` section (e.g. `[keys: notepad]`). They work only while that app is in front, and win over the same shortcut in `[keys]`.
 
 **Always-on-top frame:** windows pinned with `topmost` get a coloured frame; set `topmost_border = #RRGGBB` or `off` in `[settings]`.
-| `sleep`, `pause`, `reload` | none | |
 
 The process name for `app` is the program's file name without `.exe`, as Task Manager's Details tab shows it (e.g. `notepad`, `WindowsTerminal`).
 
@@ -132,9 +134,9 @@ Fn + Delete   = Insert
 - **Brightness** uses DDC/CI, the monitor's own control channel (most monitors support it; it may need switching on in the monitor's own menu). Changes take about a tenth of a second per monitor.
 - **Warmth:** SuperHotKey tints each monitor's colours (6500K = neutral, 3400K = warm evening light, 1900K = candle). **Quit other screen-tint apps** (and leave Windows' Night light off) while using it, or they'll undo each other.
 - **Day/night schedule:** each monitor gets a `[display: Monitor N]` section with `day = 65% 6500K` and `night = 45% 3400K`; SuperHotKey fades between them (`fade_minutes`). Easiest: press Caps+B, set the sliders, click *Save as day* or *Save as night*, and tick the schedule *On* with your times. Or `schedule = sun LATITUDE LONGITUDE` in `[display]` to follow sunrise and sunset (worked out on the PC; no internet). A manual change (hotkey or slider) stays until the next part of the schedule (day, evening fade, night, morning fade).
-- **New monitor:** settings are kept by model name, so a replacement shows up under its own name in Caps+B with neutral settings until you save some.
+- **New monitor:** monitors are Monitor 1, Monitor 2, ... from left to right, and settings are kept under those names, so a new one in the same place takes over the old one's settings. Turning a monitor off from the tray doesn't renumber the others.
 - **Wallpaper slideshow:** tray icon > *Wallpaper*: choose a folder for each monitor (e.g. landscape pictures for one, portrait ones for a monitor on its side) and how often to change. Pictures are shuffled and don't repeat until a folder has been gone through. Set Windows' own Background to *Picture*, not *Slideshow*.
-- **Displays menu** (tray icon > *Displays*): make the other monitor the main display, or turn a monitor off in Windows as if unplugged (and back on). Each change asks *Keep these display settings?* and goes back by itself after 15 seconds.
+- **Displays menu** (tray icon > *Displays*): make the other monitor the main display, or turn a monitor off in Windows as if unplugged (and back on, in the same place; until then its place is kept in `display-layout.ini`, so this survives a restart). Each change asks *Keep these display settings?* and goes back by itself after 15 seconds.
 
 ```ini
 [display]
@@ -197,7 +199,7 @@ No install needed: `build.bat` uses the C# compiler that comes with Windows (.NE
 
 `keys.ini` is also built into the exe: if the file next to the exe is missing, SuperHotKey writes it out again.
 
-Problems are logged to `SuperHotKey.log` next to the exe.
+Problems are logged to `SuperHotKey.log` next to the exe. At 512 KB it's renamed to `SuperHotKey.old.log` and a new one is started.
 
 ## Notes
 
@@ -239,6 +241,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+I` dims the screen without the pointer, follows it across, and stops on the second press.
 - [ ] Tray > *Wallpaper*: choose a folder per monitor; each monitor gets its own picture; `CapsLock+Shift+W` changes them.
 - [ ] Tray > *Displays* > *Make Monitor 2 the main display*: the countdown appears; *Go back* (or waiting 15 s) restores Monitor 1 as main.
+- [ ] Tray > *Displays* > *Turn Monitor 2 off in Windows*, *Keep*; the menu then has one *Turn Monitor 2 back on* line, and it comes back in the same place. The same for Monitor 1: it's the main display again.
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

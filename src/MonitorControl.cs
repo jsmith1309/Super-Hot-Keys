@@ -134,7 +134,7 @@ namespace SuperHotKey
         // worker thread only
         private static readonly Dictionary<string, Native.PHYSICAL_MONITOR[]> physical = new Dictionary<string, Native.PHYSICAL_MONITOR[]>();
 
-        // shared, under lock
+        // shared, under lock. By Display.Id: numbers can move to another monitor.
         private static readonly Dictionary<string, int> brightness = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, int> pendingBrightness = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, int> warmth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -168,27 +168,27 @@ namespace SuperHotKey
         }
 
         // The last known brightness (percent), or -1 if not read yet.
-        public static int KnownBrightness(string model)
+        public static int KnownBrightness(string id)
         {
             lock (brightness)
             {
                 int b;
-                return brightness.TryGetValue(model, out b) ? b : -1;
+                return brightness.TryGetValue(id, out b) ? b : -1;
             }
         }
 
-        public static int CurrentWarmth(string model)
+        public static int CurrentWarmth(string id)
         {
             lock (warmth)
             {
                 int k;
-                return warmth.TryGetValue(model, out k) ? k : 6500;
+                return warmth.TryGetValue(id, out k) ? k : 6500;
             }
         }
 
-        public static bool IsPoweredOff(string model)
+        public static bool IsPoweredOff(string id)
         {
-            lock (poweredOff) return poweredOff.Contains(model);
+            lock (poweredOff) return poweredOff.Contains(id);
         }
 
         // Reads a monitor's brightness in the background; done(percent or -1) runs on the UI thread.
@@ -206,14 +206,14 @@ namespace SuperHotKey
         public static void SetBrightness(Display d, int pct, Action<bool> done)
         {
             pct = Math.Max(0, Math.Min(100, pct));
-            lock (pendingBrightness) pendingBrightness[d.Name] = pct;
+            lock (pendingBrightness) pendingBrightness[d.Id] = pct;
             Post(delegate
             {
                 int value;
                 lock (pendingBrightness)
                 {
-                    if (!pendingBrightness.TryGetValue(d.Name, out value)) return; // a later call already sent it
-                    pendingBrightness.Remove(d.Name);
+                    if (!pendingBrightness.TryGetValue(d.Id, out value)) return; // a later call already sent it
+                    pendingBrightness.Remove(d.Id);
                 }
                 bool ok = WriteNow(d, value);
                 if (done != null) TrayApp.RunOnUi(delegate { done(ok); });
@@ -225,7 +225,7 @@ namespace SuperHotKey
         {
             Post(delegate
             {
-                int now = KnownBrightness(d.Name);
+                int now = KnownBrightness(d.Id);
                 if (now < 0) now = ReadNow(d);
                 int result = -1;
                 if (now >= 0)
@@ -240,7 +240,7 @@ namespace SuperHotKey
         // Warmth via the display's colour ramp. 6500 = neutral.
         public static void SetWarmth(Display d, int kelvin)
         {
-            lock (warmth) warmth[d.Name] = kelvin;
+            lock (warmth) warmth[d.Id] = kelvin;
             string device = d.DeviceName;
             Post(delegate
             {
@@ -272,7 +272,7 @@ namespace SuperHotKey
                     IntPtr h;
                     uint offMode = OffMode(other);
                     bool ok = PhysicalHandle(other, out h) && Native.SetVCPFeature(h, 0xD6, offMode);
-                    if (ok) lock (poweredOff) poweredOff.Add(other.Name);
+                    if (ok) lock (poweredOff) poweredOff.Add(other.Id);
                     Say(done, ok ? other.Label + ": asleep (Caps+O again wakes it)" : other.Name + " didn't accept the power command");
                     return;
                 }
@@ -281,7 +281,7 @@ namespace SuperHotKey
                 // control channel can take a moment to answer).
                 // Monitors already known to ignore it skip straight to the Windows way.
                 List<Display> still = asleep;
-                bool known = still.TrueForAll(delegate(Display d) { lock (windowsWake) return windowsWake.Contains(d.Name); });
+                bool known = still.TrueForAll(delegate(Display d) { lock (windowsWake) return windowsWake.Contains(d.Id); });
                 for (int attempt = 0; attempt < 3 && still.Count > 0 && !known; attempt++)
                 {
                     foreach (Display d in still)
@@ -311,7 +311,7 @@ namespace SuperHotKey
                 {
                     foreach (Display d in cycled)
                     {
-                        if (!still.Contains(d)) windowsWake.Add(d.Name);
+                        if (!still.Contains(d)) windowsWake.Add(d.Id);
                     }
                 }
                 MarkAwake(asleep.FindAll(delegate(Display d) { return !still.Contains(d); }));
@@ -328,7 +328,7 @@ namespace SuperHotKey
         {
             lock (poweredOff)
             {
-                foreach (Display d in list) poweredOff.Remove(d.Name);
+                foreach (Display d in list) poweredOff.Remove(d.Id);
             }
         }
 
@@ -338,7 +338,7 @@ namespace SuperHotKey
         {
             int mode = PowerMode(d);
             if (mode > 1) return true;
-            if (mode == 0) lock (poweredOff) return poweredOff.Contains(d.Name);
+            if (mode == 0) lock (poweredOff) return poweredOff.Contains(d.Id);
             return false;
         }
 
@@ -349,11 +349,11 @@ namespace SuperHotKey
         private static uint OffMode(Display d)
         {
             uint mode;
-            if (offModes.TryGetValue(d.Name, out mode)) return mode;
+            if (offModes.TryGetValue(d.Id, out mode)) return mode;
             mode = 4;
             List<int> listed = PowerModesListed(d);
             if (listed != null && !listed.Contains(4) && listed.Contains(5)) mode = 5;
-            offModes[d.Name] = mode;
+            offModes[d.Id] = mode;
             return mode;
         }
 
@@ -415,7 +415,7 @@ namespace SuperHotKey
                 if (Native.GetMonitorBrightness(h, out min, out cur, out max) && max > min)
                 {
                     int pct = (int)Math.Round((cur - min) * 100.0 / (max - min));
-                    lock (brightness) brightness[d.Name] = pct;
+                    lock (brightness) brightness[d.Id] = pct;
                     return pct;
                 }
                 Drop(d);
@@ -436,7 +436,7 @@ namespace SuperHotKey
                     value = (uint)Math.Round(min + (max - min) * pct / 100.0);
                 if (Native.SetMonitorBrightness(h, value))
                 {
-                    lock (brightness) brightness[d.Name] = pct;
+                    lock (brightness) brightness[d.Id] = pct;
                     return true;
                 }
                 Drop(d);
@@ -505,19 +505,24 @@ namespace SuperHotKey
 
         public void Apply(Config c)
         {
+            // Another setting changed (eye breaks, wallpaper): manual changes stay.
+            bool same = config != null && config.DisplaySettings() == c.DisplaySettings();
             config = c;
-            appliedBrightness.Clear();
-            segmentSeen.Clear();
-            brightnessManual.Clear();
-            warmthManual.Clear();
-            // Monitors that no longer have a profile go back to neutral colours.
-            List<string> stale = new List<string>();
-            foreach (string model in desiredWarmth.Keys)
+            if (!same)
             {
-                if (!c.Profiles.ContainsKey(model)) stale.Add(model);
+                appliedBrightness.Clear();
+                segmentSeen.Clear();
+                brightnessManual.Clear();
+                warmthManual.Clear();
             }
-            foreach (string model in stale) desiredWarmth[model] = 6500;
             timer.Start();
+            Tick();
+        }
+
+        // Monitors were added, removed or rearranged: send every monitor its brightness again.
+        public void DisplaysChanged()
+        {
+            appliedBrightness.Clear();
             Tick();
         }
 
@@ -527,7 +532,7 @@ namespace SuperHotKey
             // Leave the screens with neutral colours.
             foreach (Display d in DisplaysNow())
             {
-                if (desiredWarmth.ContainsKey(d.Name)) MonitorControl.SetWarmth(d, 6500);
+                if (desiredWarmth.ContainsKey(d.Id)) MonitorControl.SetWarmth(d, 6500);
             }
         }
 
@@ -566,16 +571,16 @@ namespace SuperHotKey
             return string.Format("{0:00}:{1:00}", min / 60, min % 60);
         }
 
-        public void ManualBrightness(string model, int pct)
+        public void ManualBrightness(string id, int pct)
         {
-            brightnessManual.Add(model);
-            appliedBrightness[model] = pct;
+            brightnessManual.Add(id);
+            appliedBrightness[id] = pct;
         }
 
-        public void ManualWarmth(string model, int kelvin)
+        public void ManualWarmth(string id, int kelvin)
         {
-            warmthManual.Add(model);
-            desiredWarmth[model] = kelvin;
+            warmthManual.Add(id);
+            desiredWarmth[id] = kelvin;
         }
 
         private static List<Display> DisplaysNow()
@@ -596,14 +601,14 @@ namespace SuperHotKey
                 if (scheduled && config.Profiles.TryGetValue(d.Name, out p))
                 {
                     int seen;
-                    if (!segmentSeen.TryGetValue(d.Name, out seen) || seen != segment)
+                    if (!segmentSeen.TryGetValue(d.Id, out seen) || seen != segment)
                     {
                         // A new part of the schedule: manual changes give way to it.
-                        segmentSeen[d.Name] = segment;
-                        brightnessManual.Remove(d.Name);
-                        warmthManual.Remove(d.Name);
+                        segmentSeen[d.Id] = segment;
+                        brightnessManual.Remove(d.Id);
+                        warmthManual.Remove(d.Id);
                     }
-                    if (!brightnessManual.Contains(d.Name) && !MonitorControl.IsPoweredOff(d.Name))
+                    if (!brightnessManual.Contains(d.Id) && !MonitorControl.IsPoweredOff(d.Id))
                     {
                         int day = p.DayBrightness, night = p.NightBrightness;
                         if (day < 0) day = night;
@@ -612,23 +617,25 @@ namespace SuperHotKey
                         {
                             int target = DisplayMath.Lerp(day, night, f);
                             int applied;
-                            if (!appliedBrightness.TryGetValue(d.Name, out applied) || applied != target)
+                            if (!appliedBrightness.TryGetValue(d.Id, out applied) || applied != target)
                             {
-                                appliedBrightness[d.Name] = target;
+                                appliedBrightness[d.Id] = target;
                                 MonitorControl.SetBrightness(d, target, null);
                             }
                         }
                     }
-                    if (!warmthManual.Contains(d.Name))
-                        desiredWarmth[d.Name] = DisplayMath.Lerp(p.DayTemp, p.NightTemp, f);
+                    if (!warmthManual.Contains(d.Id))
+                        desiredWarmth[d.Id] = DisplayMath.Lerp(p.DayTemp, p.NightTemp, f);
                 }
+                else if (!config.Profiles.ContainsKey(d.Name) && desiredWarmth.ContainsKey(d.Id) && !warmthManual.Contains(d.Id))
+                    desiredWarmth[d.Id] = 6500; // no profile any more: back to neutral colours
 
                 // Re-apply the warmth every tick: Windows and games reset colour ramps.
                 int k;
-                if (desiredWarmth.TryGetValue(d.Name, out k))
+                if (desiredWarmth.TryGetValue(d.Id, out k))
                 {
                     MonitorControl.SetWarmth(d, k);
-                    if (k == 6500 && !(scheduled && config.Profiles.ContainsKey(d.Name))) desiredWarmth.Remove(d.Name);
+                    if (k == 6500 && !(scheduled && config.Profiles.ContainsKey(d.Name))) desiredWarmth.Remove(d.Id);
                 }
             }
         }

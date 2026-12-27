@@ -6,7 +6,8 @@ using System.Threading;
 
 namespace SuperHotKey
 {
-    // Problems go to SuperHotKey.log next to the exe. Kept small.
+    // Problems go to SuperHotKey.log next to the exe. When it gets big it becomes
+    // SuperHotKey.old.log, replacing the one before.
     internal static class Log
     {
         private static readonly object gate = new object();
@@ -51,7 +52,12 @@ namespace SuperHotKey
                 lock (gate)
                 {
                     FileInfo fi = new FileInfo(PathName);
-                    if (fi.Exists && fi.Length > 512 * 1024) fi.Delete();
+                    if (fi.Exists && fi.Length > 512 * 1024)
+                    {
+                        string old = Path.ChangeExtension(PathName, ".old.log");
+                        File.Delete(old);
+                        fi.MoveTo(old);
+                    }
                     File.AppendAllText(PathName, string.Format("{0:yyyy-MM-dd HH:mm:ss}  {1}\r\n", DateTime.Now, message), Encoding.UTF8);
                 }
             }

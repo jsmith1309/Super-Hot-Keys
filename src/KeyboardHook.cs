@@ -21,6 +21,7 @@ namespace SuperHotKey
 
         private volatile KeyMap map;
         private volatile bool paused;
+        private volatile bool forgetHeld;    // set from the UI thread: see ForgetHeldKeys
 
         // ---- state below is only touched on the hook thread ----
         private readonly bool[] down = new bool[256];          // physically held keys
@@ -35,6 +36,9 @@ namespace SuperHotKey
         private int appNamesTick;
         private readonly System.Collections.Generic.Dictionary<uint, string> appNames = new System.Collections.Generic.Dictionary<uint, string>();
         private uint capsDownTime;
+        private uint lastEventTime;
+        private IntPtr watch;                // the timer of WatchHeldKeys, or 0
+        internal Func<bool> KeysOutOfReach = OutOfReach.Now; // replaced in tests
         private readonly StringBuilder typed = new StringBuilder(); // recent characters, for snippets
         private IntPtr typedWindow;
         private readonly byte[] keyState = new byte[256];
@@ -57,6 +61,13 @@ namespace SuperHotKey
         {
             get { return paused; }
             set { paused = value; }
+        }
+
+        // Keys were released where the hook doesn't see them (lock screen, UAC prompt, admin window), so
+        // what looked held no longer counts.
+        public void ForgetHeldKeys()
+        {
+            forgetHeld = true;
         }
 
         public void Start()
@@ -87,14 +98,43 @@ namespace SuperHotKey
             ready.Set();
             if (hook == IntPtr.Zero) return;
 
+            Loop();
+            Native.UnhookWindowsHookEx(hook);
+            hook = IntPtr.Zero;
+        }
+
+        internal void Loop()
+        {
             Native.MSG msg;
             while (Native.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
             {
+                if (msg.message == Native.WM_TIMER && watch != IntPtr.Zero)
+                {
+                    if (KeysOutOfReach())
+                    {
+                        ForgetHeldKeys();
+                        Native.KillTimer(IntPtr.Zero, watch);
+                        watch = IntPtr.Zero;
+                    }
+                    continue;
+                }
                 Native.TranslateMessage(ref msg);
                 Native.DispatchMessage(ref msg);
             }
-            Native.UnhookWindowsHookEx(hook);
-            hook = IntPtr.Zero;
+        }
+
+        // While something is held, looks ten times a second whether the keyboard has gone where its
+        // release wouldn't be seen. Otherwise a CapsLock let go over an admin window would seem held
+        // afterwards, and typing would run shortcuts.
+        internal void WatchHeldKeys()
+        {
+            bool held = capsDown || chordVk != 0 || Array.Exists(active, delegate(Binding b) { return b != null; });
+            if (held && watch == IntPtr.Zero) watch = Native.SetTimer(IntPtr.Zero, IntPtr.Zero, 100, IntPtr.Zero);
+            else if (!held && watch != IntPtr.Zero)
+            {
+                Native.KillTimer(IntPtr.Zero, watch);
+                watch = IntPtr.Zero;
+            }
         }
 
         private IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -114,6 +154,7 @@ namespace SuperHotKey
                     {
                         Log.Write("Hook error: " + e);
                     }
+                    WatchHeldKeys();
                     if (swallow) return new IntPtr(1);
                 }
             }
@@ -121,10 +162,30 @@ namespace SuperHotKey
         }
 
         // Returns true to swallow the key.
-        private bool Handle(int vk, bool up, Native.KBDLLHOOKSTRUCT k)
+        internal bool Handle(int vk, bool up, Native.KBDLLHOOKSTRUCT k)
         {
             KeyMap m = map;
             if (m == null) return false;
+
+            if (forgetHeld)
+            {
+                forgetHeld = false;
+                for (int i = 0; i < active.Length; i++)
+                {
+                    Binding held = active[i];
+                    active[i] = null;
+                    if (held != null) Fire(held, Phase.Up); // e.g. let go of the mouse button
+                }
+                Array.Clear(down, 0, down.Length);
+                // These always reach Windows, so it knows which are still held.
+                foreach (int m2 in modifierKeys) down[m2] = Input.IsDown(m2);
+                Array.Clear(swallowUp, 0, swallowUp.Length);
+                ForgetCaps();
+            }
+            // Some programs (remote desktop, virtual machines) also keep keys to themselves. A held key
+            // repeats, so after 30 s of silence CapsLock must have been released.
+            else if (unchecked(k.time - lastEventTime) > 30000 && (capsDown || chordVk != 0)) ForgetCaps();
+            lastEventTime = k.time;
 
             bool repeat = !up && down[vk];
             down[vk] = !up;
@@ -133,12 +194,19 @@ namespace SuperHotKey
             {
                 Input.ReleasedByUs[vk] = false;
                 if (!up && !repeat && capsDown) capsUsed = true;
+                // Win on its own would open the Start menu over an eye break.
+                if (!up && !repeat && EyeBreaks.Blocking && (vk == VK.LWin || vk == VK.RWin)) host.Post(Input.Mask);
                 return false; // modifiers always pass through
             }
 
             // During an eye break nothing typed reaches other apps. Key releases still go through
             // (and still end held shortcuts, such as the ` mouse button).
-            if (!up && EyeBreaks.Blocking) return true;
+            if (!up && EyeBreaks.Blocking)
+            {
+                // Still held when the break ends: keep it from the apps until it's released.
+                if (!repeat) swallowUp[vk] = true;
+                return true;
+            }
 
             if (up) return HandleUp(m, vk, k);
 
@@ -156,6 +224,9 @@ namespace SuperHotKey
                 if (!paused && m.Snippets.Length > 0) return TrackTyped(m, vk, k, CurrentMods(m));
                 return false;
             }
+
+            // Pressed again without a release in between: that release was missed.
+            if (vk == chordVk) { chordVk = 0; chordOwn = null; }
 
             if (capsDown && vk != VK.Capital) capsUsed = true;
             ClearStaleModifiers();
@@ -217,6 +288,15 @@ namespace SuperHotKey
             return false;
         }
 
+        private void ForgetCaps()
+        {
+            capsDown = false;
+            down[VK.Capital] = false;
+            if (chordVk != 0) down[chordVk] = false;
+            chordVk = 0;
+            chordOwn = null;
+        }
+
         private bool HandleUp(KeyMap m, int vk, Native.KBDLLHOOKSTRUCT k)
         {
             if (vk == chordVk && chordVk != 0)
@@ -261,7 +341,8 @@ namespace SuperHotKey
 
         private void Fire(Binding b, Phase p)
         {
-            if (p == Phase.Down) Log.Trace(string.Format("{0} -> {1}", b.Combo, b.Action));
+            // Not the mouse key: used all the time, it would push everything else out of the log.
+            if (p == Phase.Down && b.Action != "mouse_key") Log.Trace(string.Format("{0} -> {1}", b.Combo, b.Action));
             try
             {
                 b.Def.Run(host, b, p);
@@ -381,6 +462,50 @@ namespace SuperHotKey
                 if (sb[off + i] != s[i]) return false;
             }
             return true;
+        }
+    }
+
+    // While an admin window is in front, or a UAC prompt or the lock screen is up, Windows doesn't
+    // show our hook any keys, and ignores the ones we send.
+    internal static class OutOfReach
+    {
+        private static int ownLevel;
+
+        public static bool Now()
+        {
+            IntPtr desktop = Native.OpenInputDesktop(0, false, Native.DESKTOP_READOBJECTS);
+            if (desktop == IntPtr.Zero) return true; // UAC prompt or lock screen
+            Native.CloseDesktop(desktop);
+            IntPtr fg = Native.GetForegroundWindow();
+            if (fg == IntPtr.Zero) return false;     // just switching between windows
+            uint pid;
+            Native.GetWindowThreadProcessId(fg, out pid);
+            if (ownLevel == 0) ownLevel = Level((uint)System.Diagnostics.Process.GetCurrentProcess().Id);
+            return Level(pid) > ownLevel;
+        }
+
+        // A process's integrity level: 0x2000 = normal rights, 0x3000 = admin, 0x4000 = Windows itself.
+        // int.MaxValue if we aren't allowed to know (so it's above us); 0 if the process is gone.
+        internal static int Level(uint pid)
+        {
+            IntPtr process = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (process == IntPtr.Zero) return Marshal.GetLastWin32Error() == Native.ERROR_ACCESS_DENIED ? int.MaxValue : 0;
+            IntPtr token = IntPtr.Zero, info = Marshal.AllocHGlobal(256);
+            try
+            {
+                int length;
+                if (!Native.OpenProcessToken(process, Native.TOKEN_QUERY, out token)
+                    || !Native.GetTokenInformation(token, Native.TokenIntegrityLevel, info, 256, out length)) return int.MaxValue;
+                IntPtr sid = Marshal.ReadIntPtr(info); // its last number is the level
+                byte count = Marshal.ReadByte(Native.GetSidSubAuthorityCount(sid));
+                return Marshal.ReadInt32(Native.GetSidSubAuthority(sid, (uint)(count - 1)));
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(info);
+                if (token != IntPtr.Zero) Native.CloseHandle(token);
+                Native.CloseHandle(process);
+            }
         }
     }
 }

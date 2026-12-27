@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -16,21 +17,61 @@ namespace SuperHotKey
         private static readonly Random random = new Random();
         private static readonly string[] extensions = { ".jpg", ".jpeg", ".png", ".bmp" };
 
+        private static DateTime lastChange; // UTC
+
+        // Holds the time of the last change, so "Change every: Day" also works on a PC that's
+        // switched off every evening.
+        private static string StampPath
+        {
+            get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wallpaper-changed.txt"); }
+        }
+
         static Wallpaper()
         {
-            timer.Tick += delegate { Next(false); };
+            timer.Interval = 30000;
+            timer.Tick += delegate
+            {
+                DateTime now = DateTime.UtcNow;
+                if (lastChange > now) lastChange = now; // the clock was set back
+                if (now - lastChange >= TimeSpan.FromMinutes(config.WallpaperMinutes)) Next(false);
+            };
         }
 
         public static void Apply(Config c)
         {
+            // Another setting changed: carry on with the same shuffle and timing.
+            bool same = config != null && config.WallpaperSettings() == c.WallpaperSettings();
             config = c;
+            if (same) return;
             bags.Clear();
             timer.Stop();
             if (c.WallpaperMinutes > 0 && c.WallpaperFolders.Count > 0)
             {
-                timer.Interval = c.WallpaperMinutes * 60 * 1000;
+                if (lastChange == DateTime.MinValue) lastChange = ReadStamp();
                 timer.Start();
             }
+        }
+
+        private static DateTime ReadStamp()
+        {
+            DateTime t;
+            try
+            {
+                if (File.Exists(StampPath) && DateTime.TryParse(File.ReadAllText(StampPath), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out t)) return t;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            WriteStamp(); // none yet: count from now
+            return lastChange;
+        }
+
+        private static void WriteStamp()
+        {
+            lastChange = DateTime.UtcNow;
+            try { File.WriteAllText(StampPath, lastChange.ToString("s", CultureInfo.InvariantCulture) + "Z"); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         public static bool HasFolders
@@ -46,6 +87,7 @@ namespace SuperHotKey
                 if (notify) TrayApp.Notify("No wallpaper folders yet: right-click the tray icon > Wallpaper");
                 return;
             }
+            WriteStamp();
             IDesktopWallpaper dw = null;
             int changed = 0;
             try
