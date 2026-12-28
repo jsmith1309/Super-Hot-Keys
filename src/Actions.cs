@@ -358,7 +358,7 @@ namespace SuperHotKey
             });
             d.Validate = NoArgs;
 
-            d = Register("dim_other", "dim_other  (dim the monitors the pointer isn't on; again to stop)", delegate(IHost h, Binding b, Phase p)
+            d = Register("dim_other", "dim_other  (dim the monitors the pointer isn't on, unless something is full screen there; again to stop)", delegate(IHost h, Binding b, Phase p)
             {
                 if (p == Phase.Down) h.Ui(DimOverlay.Toggle);
             });

@@ -35,6 +35,7 @@ namespace SuperHotKey.Tests
             Run("keys held and missed", HeldKeys);
             Run("snap slots", SnapSlots);
             Run("full-screen games and videos", FullScreenTests);
+            Run("dimming the other monitor", DimTests);
             Run("text templates", Templates);
             Run("argument splitting", ArgSplitting);
             Run("Windows API declarations", ApiDeclarations);
@@ -586,6 +587,67 @@ namespace SuperHotKey.Tests
             s.Stop();
             Eq("1:60%", Sent(), "quit: brightness as before");
             DisplayScheduler.Current = real;
+        }
+
+        // Which monitors get dimmed; nothing is shown on the real ones.
+        private static void DimTests()
+        {
+            Display one = new Display(), two = new Display();
+            one.Handle = new IntPtr(1); one.Number = 1; one.DevicePath = "test-one";
+            two.Handle = new IntPtr(2); two.Number = 2; two.DevicePath = "test-two";
+            List<Display> all = new List<Display> { one, two };
+            Dictionary<IntPtr, string> full = new Dictionary<IntPtr, string>();
+            int looks = 0, now = int.MaxValue - 700; // the clock wraps round after 25 days
+            Func<List<Display>, Dictionary<IntPtr, string>> real = DimOverlay.FindFullScreen;
+            DimOverlay.FindFullScreen = delegate { looks++; return full; };
+            Func<Display, int, string> dimmed = delegate(Display active, int later)
+            {
+                now = unchecked(now + later);
+                return string.Join(" ", DimOverlay.ToDim(all, active, now).ConvertAll(delegate(Display d) { return d.Number.ToString(); }).ToArray());
+            };
+            try
+            {
+                Eq("2", dimmed(one, 0), "pointer on 1: 2 is dimmed");
+                Eq("1", dimmed(two, 120), "it follows the pointer");
+                full[two.Handle] = "video";
+                Eq("1", dimmed(two, 120), "a video where the pointer is: the other one is dimmed as always");
+                Eq("", dimmed(one, 120), "pointer leaves the video: it stays bright from the first moment");
+                Eq("1", dimmed(two, 120), "and back");
+                Eq("", dimmed(one, 120), "and away again");
+
+                looks = 0;
+                for (int i = 0; i < 40; i++) Eq("", dimmed(one, 120), "during the video");
+                Eq(10, looks, "looks twice a second, not at every step");
+
+                full.Clear();
+                Eq("", dimmed(one, 480), "a moment without it changes nothing");
+                full[two.Handle] = "video";
+                Eq("", dimmed(one, 480), "and it's back");
+                full.Clear();
+                Eq("", dimmed(one, 1400), "over: not at once");
+                Eq("2", dimmed(one, 120), "then it's dimmed again");
+
+                full[two.Handle] = "video";
+                dimmed(one, 240);
+                Eq("", dimmed(one, 240), "full screen while it's dimmed: bright within half a second");
+                full[one.Handle] = "game";
+                Eq("", dimmed(two, 120), "both full screen: nothing is dimmed");
+                Eq("", dimmed(null, 5000), "pointer on no known monitor");
+
+                // How much darker.
+                foreach (int ok in new[] { 0, 5, 50, 95, 100 })
+                    Eq(ok, Config.Parse("[display]\ndim = " + ok + "%\n").DimPercent, "dim = " + ok + "%");
+                foreach (string bad in new[] { "101%", "-5%", "dark", "" })
+                    Eq(1, Config.Parse("[display]\ndim = " + bad + "\n").Errors.Count, "reported: dim = " + bad);
+                Eq(0.0, DimOverlay.Darkness(0), "0% changes nothing");
+                Eq(0.35, DimOverlay.Darkness(35), "35%");
+                Eq(254, (int)(DimOverlay.Darkness(100) * 255), "100% is black, and still see-through to Windows");
+            }
+            finally
+            {
+                DimOverlay.FindFullScreen = real;
+                DimOverlay.Reset();
+            }
         }
 
         // Takes the hook's work without doing it: no real keys are sent.

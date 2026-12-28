@@ -49,7 +49,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+=` / `CapsLock+-` | Brightness up / down on the monitor under the pointer (`Shift` too: both monitors) |
 | `CapsLock+B` | Brightness and warmth panel: sliders per monitor, "Save as day / night", and the day/night schedule |
 | `CapsLock+O` | Put the monitor the pointer isn't on to sleep. If a monitor is asleep, Caps+O wakes it instead (wherever the pointer is); if it ignores the wake command, both screens go dark for ~3 s while Windows wakes it |
-| `CapsLock+I` | Dim the monitor you're not using (follows the pointer); again to stop |
+| `CapsLock+I` | Dim the monitor you're not using (follows the pointer), unless a game or video is full screen there; again to stop |
 | `CapsLock+Shift+W` | New wallpaper on each monitor that has a wallpaper folder |
 | `CapsLock+F` | Show the keyboard's Fn key shortcuts at the mouse pointer (also in the tray's right-click menu) |
 | `Win+B` | Browser: bring it to the front (press again for its next window), or start it. If it's already in front with one window, a message says so |
@@ -142,6 +142,7 @@ Fn + Delete   = Insert
 - **Warmth:** SuperHotKey tints each monitor's colours (6500K = neutral, 3400K = warm evening light, 1900K = candle). **Quit other screen-tint apps** (and leave Windows' Night light off) while using it, or they'll undo each other.
 - **Day/night schedule:** each monitor gets a `[display: Monitor N]` section with `day = 65% 6500K` and `night = 45% 3400K`; SuperHotKey fades between them (`fade_minutes`). Easiest: press Caps+B, set the sliders, click *Save as day* or *Save as night*, and tick the schedule *On* with your times. Or `schedule = sun LATITUDE LONGITUDE` in `[display]` to follow sunrise and sunset (worked out on the PC; no internet). A manual change (hotkey or slider) stays until the next part of the schedule (day, evening fade, night, morning fade).
 - **Full-screen games and videos:** with `full_screen = 100%` in `[display]` (or Caps+B > *Full-screen games and videos*), a monitor showing something full screen has neutral colours and that brightness meanwhile; the other monitor goes on as always. It takes about two seconds to notice, and everything goes back afterwards. Brightness is only touched if SuperHotKey had set it. A brightness or warmth change made meanwhile lasts until full screen ends. `off` (the default) treats full screen like anything else.
+- **Dimming the other monitor:** Caps+B > *Dim the other monitor* sets how much darker Caps+I makes it, from 0% (no change) to 100% (black) in steps of 5%. It comes on top of the monitor's own brightness, so it's always relative to what that is now. The other monitor shows the effect while you move the slider, and the value is kept in `dim`, which takes any whole percentage.
 - **New monitor:** monitors are Monitor 1, Monitor 2, ... from left to right, and settings are kept under those names, so a new one in the same place takes over the old one's settings. Turning a monitor off from the tray doesn't renumber the others.
 - **Wallpaper slideshow:** tray icon > *Wallpaper*: choose a folder for each monitor (e.g. landscape pictures for one, portrait ones for a monitor on its side) and how often to change. Pictures are shuffled and don't repeat until a folder has been gone through. Set Windows' own Background to *Picture*, not *Slideshow*.
 - **Displays menu** (tray icon > *Displays*): make the other monitor the main display, or turn a monitor off in Windows as if unplugged (and back on, in the same place; until then its place is kept in `display-layout.ini`, so this survives a restart). Each change asks *Keep these display settings?* and goes back by itself after 15 seconds.
@@ -150,7 +151,7 @@ Fn + Delete   = Insert
 [display]
 schedule        = 07:00 21:00     ; or: off,  or: sun 51.51 -0.13
 fade_minutes    = 30
-dim             = 50%             ; how dark Caps+I makes the other monitor
+dim             = 50%             ; how much darker Caps+I makes the other monitor: 0% = no change, 100% = black
 full_screen     = off             ; or a brightness for full-screen games and videos, e.g. 100%
 brightness_step = 10
 
@@ -249,7 +250,8 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+B`: sliders change brightness and warmth live; *Save as day/night* updates the line under the buttons; the schedule *On* + *Save* applies the day or night values for the current time. (Quit other screen-tint apps first.)
 - [ ] `CapsLock+B` > *Full-screen games and videos* on, *Save*: a YouTube video in full screen loses warmth and dimming within about two seconds, on that monitor only, also while you work on the other one; leaving full screen brings both back. The same with a game.
 - [ ] `CapsLock+O` puts the other monitor to sleep; pressing it again (pointer anywhere) wakes it, with both screens dark for a few seconds if the monitor ignores the plain wake command.
-- [ ] `CapsLock+I` dims the screen without the pointer, follows it across, and stops on the second press.
+- [ ] `CapsLock+I` dims the screen without the pointer, follows it across, and stops on the second press. A full-screen video on one monitor stays bright while the pointer is on the other; leave full screen and that monitor is dimmed within about two seconds.
+- [ ] `CapsLock+B` > *Dim the other monitor*: moving the slider darkens the other monitor at once (0% nothing, 100% black); closing the panel ends the preview and keeps the value, also after a restart.
 - [ ] Tray > *Wallpaper*: choose a folder per monitor; each monitor gets its own picture; `CapsLock+Shift+W` changes them.
 - [ ] Tray > *Displays* > *Make Monitor 2 the main display*: the countdown appears; *Go back* (or waiting 15 s) restores Monitor 1 as main.
 - [ ] Tray > *Displays* > *Turn Monitor 2 off in Windows*, *Keep*; the menu then has one *Turn Monitor 2 back on* line, and it comes back in the same place. The same for Monitor 1: it's the main display again.

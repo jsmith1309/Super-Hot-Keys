@@ -62,6 +62,7 @@ namespace SuperHotKey
         private static DisplayPanel open;
         private readonly IHost host;
         private readonly Config config;
+        private bool dimChanged;
 
         public static void Show(IHost host, Config config)
         {
@@ -107,6 +108,7 @@ namespace SuperHotKey
             foreach (Display d in displays) root.Controls.Add(MonitorBox(d));
             root.Controls.Add(ScheduleBox());
             root.Controls.Add(FullScreenBox());
+            if (displays.Count > 1) root.Controls.Add(DimBox());
 
             KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Close(); };
             Deactivate += delegate { Close(); };
@@ -230,6 +232,7 @@ namespace SuperHotKey
             row.Controls.Add(Caption("min"));
             row.Controls.Add(Button("Save", delegate
             {
+                SaveDim();
                 string times = day.Value.ToString("HH:mm") + " " + night.Value.ToString("HH:mm");
                 if (on.Checked && !sun && day.Value.TimeOfDay == night.Value.TimeOfDay)
                 {
@@ -286,6 +289,7 @@ namespace SuperHotKey
             row.Controls.Add(Caption("%"));
             row.Controls.Add(Button("Save", delegate
             {
+                SaveDim();
                 if (!TrayApp.SaveSetting("display", "full_screen", on.Checked ? (int)bright.Value + "%" : "off")) return;
                 host.Reload();
                 TrayApp.Notify(on.Checked ? "Full-screen games and videos: no warmth, brightness " + (int)bright.Value + "%" : "Full-screen games and videos: same as always");
@@ -294,8 +298,52 @@ namespace SuperHotKey
             return box;
         }
 
+        // How much darker Caps+I makes the other monitor, in steps of 5%. It shows while you choose,
+        // and is saved when the panel closes.
+        private Control DimBox()
+        {
+            GroupBox box = new GroupBox();
+            box.Text = "Dim the other monitor" + TrayApp.KeysFor(config, "dim_other");
+            box.AutoSize = true;
+            box.Padding = new Padding(8, 4, 8, 8);
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.AutoSize = true;
+            t.ColumnCount = 3;
+            t.Dock = DockStyle.Fill;
+            box.Controls.Add(t);
+
+            Label value = new Label();
+            value.AutoSize = true;
+            value.Anchor = AnchorStyles.Left;
+            value.Text = Darker(DimOverlay.Percent);
+            TrackBar dim = Slider(0, 20, 2);
+            dim.Value = (DimOverlay.Percent + 2) / 5;
+            dim.Scroll += delegate
+            {
+                dimChanged = true;
+                value.Text = Darker(dim.Value * 5);
+                DimOverlay.Preview(dim.Value * 5);
+            };
+            AddRow(t, "Darker by", dim, value);
+            return box;
+        }
+
+        private static string Darker(int percent)
+        {
+            return percent + "%" + (percent == 0 ? " (no change)" : percent == 100 ? " (black)" : "");
+        }
+
+        // Before anything reads keys.ini again.
+        private void SaveDim()
+        {
+            if (!dimChanged) return;
+            dimChanged = false;
+            TrayApp.SaveSetting("display", "dim", DimOverlay.Percent + "%");
+        }
+
         private void SaveProfile(Display d, string which, TrackBar bright, TrackBar warm)
         {
+            SaveDim();
             string value = (bright.Enabled ? bright.Value + "% " : "") + (warm.Value * 100) + "K";
             if (!TrayApp.SaveSetting("display: " + d.Name, which, value)) return;
             host.Reload();
@@ -365,6 +413,8 @@ namespace SuperHotKey
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             open = null;
+            SaveDim();
+            DimOverlay.EndPreview();
             base.OnFormClosed(e);
         }
     }

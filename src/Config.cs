@@ -75,7 +75,7 @@ namespace SuperHotKey
         public int DayStart = 7 * 60, NightStart = 21 * 60;   // minutes after midnight (Times mode)
         public double Latitude, Longitude;                    // Sun mode
         public int FadeMinutes = 30;
-        public int DimPercent = 50;
+        public int DimPercent = 50;                           // how much darker Caps+I makes the other monitor
         public int BrightnessStep = 10;
         public int FullScreenBrightness = -1;                 // for full-screen games and videos, without warmth; -1 = as always
         public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
@@ -285,8 +285,8 @@ namespace SuperHotKey
                     else Error(lineNo, "fade_minutes must be 0 to 180");
                     return;
                 case "dim":
-                    if (int.TryParse(value.TrimEnd('%'), out n) && n >= 5 && n <= 95) DimPercent = n;
-                    else Error(lineNo, "dim must be 5% to 95%");
+                    if (int.TryParse(value.TrimEnd('%'), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n <= 100) DimPercent = n;
+                    else Error(lineNo, "dim must be 0% (no change) to 100% (black)");
                     return;
                 case "full_screen":
                     if (value.Equals("off", StringComparison.OrdinalIgnoreCase)) FullScreenBrightness = -1;

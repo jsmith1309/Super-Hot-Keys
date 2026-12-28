@@ -249,7 +249,9 @@ From then on, about two seconds after something goes full screen, that monitor g
 
 To wake it, press **Caps+O** again (with the pointer anywhere). Some monitors ignore the normal wake command; for those, SuperHotKey wakes them the way Windows does: **both screens go dark for about 3 seconds**, then come back. If a monitor ever stays dark, press its power button.
 
-**Dim the monitor you're not using: Caps+I.** Darkens every screen except the one with the pointer. Move the pointer across and the dimming follows. Press again to stop. How dark: `dim` in the `[display]` section of `keys.ini` (50% by default).
+**Dim the monitor you're not using: Caps+I.** Darkens every screen except the one with the pointer. Move the pointer across and the dimming follows. A monitor showing a game or video full screen stays bright, so you can watch on one screen and work on the other. Press again to stop.
+
+To choose how dark, press **Caps+B** and move the slider under *Dim the other monitor*: from 0% (no change) to 100% (black) in steps of 5%. It's a reduction from the brightness that monitor has now. The other monitor shows the effect while you move the slider, and the value is remembered when you close the panel.
 
 **Main display, or a monitor off in Windows: tray > Displays.**
 - **Make Monitor 2 the main display** (or back to Monitor 1): the taskbar's clock and most new windows go to the main display.

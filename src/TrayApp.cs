@@ -266,7 +266,12 @@ namespace SuperHotKey
         // "  (Caps+B)": the shortcut that runs this action, or nothing if it has none.
         private string KeysFor(string action)
         {
-            Binding b = Settings.Bindings.Find(delegate(Binding x) { return x.Action == action && x.App == null; });
+            return KeysFor(Settings, action);
+        }
+
+        internal static string KeysFor(Config c, string action)
+        {
+            Binding b = c.Bindings.Find(delegate(Binding x) { return x.Action == action && x.App == null; });
             return b == null ? "" : "  (" + b.Combo + ")";
         }
 
