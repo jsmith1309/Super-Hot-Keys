@@ -181,6 +181,21 @@ Each shortcut puts the active window in part of the monitor it's on. A wide moni
 - In the tray icon's shortcut list, these are together under *Snap the window to part of its monitor*.
 - For a position of your own, see the `snap` lines in `keys.ini`: `snap 10 0 80 100` starts 10% from the left and 0% from the top, 80% wide and 100% tall.
 
+**App rules: an app always opens in the same place**
+
+Tell SuperHotKey once where an app belongs, and its windows go there each time they open. No shortcut needed. Write one line per app in the `[app_rules]` section of `keys.ini`, then choose **Reload settings** from the tray icon:
+
+```ini
+[app_rules]
+notepad = monitor 2 full        ; fills Monitor 2
+mspaint = monitor 1 half 1      ; left half of Monitor 1
+```
+
+- **The name** is the app's process name. To find it, open the app, then Task Manager > **Details** (leave out `.exe`).
+- **The place** is a monitor, a position, or both. Positions are the ones from the snapping table: `half 1`, `third 2`, `two_thirds 1`, `quarter 4`, `centre`, `full`, or your own in percent.
+- Windows that are already open stay where they are, and you can move any window afterwards. **Caps+0** puts it back where the app had opened it.
+- Dialogs, small pop-ups and tabs you drag out into their own window are left alone.
+
 ---
 
 ## Two monitors

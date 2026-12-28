@@ -125,6 +125,22 @@ namespace SuperHotKey
             return s != null && !Native.IsZoomed(hwnd) && StillThere(hwnd, s) && !Native.IsHungAppWindow(hwnd) && Put(hwnd, s.Slot, dst);
         }
 
+        // The slot it was last put in; null = none.
+        internal static SnapSlot SlotOf(IntPtr hwnd)
+        {
+            Snapped s = Find(hwnd);
+            return s == null ? null : s.Slot;
+        }
+
+        // Call inside a DpiScope.
+        internal static bool IsIn(IntPtr hwnd, SnapSlot slot, Display mon)
+        {
+            if (MonitorOf(hwnd) != mon.Handle) return false;
+            if (Native.IsZoomed(hwnd)) return slot.Full;
+            Snapped s = Find(hwnd);
+            return s != null && s.Slot == slot && StillThere(hwnd, s);
+        }
+
         // Call inside a DpiScope.
         internal static bool Put(IntPtr hwnd, SnapSlot slot, Display mon)
         {
@@ -132,7 +148,8 @@ namespace SuperHotKey
             long style = Native.GetWindowLong(hwnd, Native.GWL_STYLE);
             bool maximized = Native.IsZoomed(hwnd);
             bool maximize = slot.Full && (style & Native.WS_MAXIMIZEBOX) != 0;
-            if (maximize && maximized) return true;
+            bool elsewhere = MonitorOf(hwnd) != mon.Handle;
+            if (maximize && maximized && !elsewhere) return true;
 
             // Snapped twice in a row: "back" still goes to where it was before the first time.
             Snapped s = Find(hwnd);
@@ -148,12 +165,14 @@ namespace SuperHotKey
                 s.WasMaximized = maximized;
             }
 
-            if (maximize) Native.ShowWindow(hwnd, Native.SW_MAXIMIZE);
-            else if (!Place(hwnd, slot.In(mon.Work), mon, (style & Native.WS_THICKFRAME) != 0))
+            // Windows maximises a window on the monitor it's on: first to the middle of the other one.
+            Native.RECT place = maximize ? SnapSlot.Parse("centre").In(mon.Work) : slot.In(mon.Work);
+            if ((!maximize || elsewhere) && !Place(hwnd, place, mon, (style & Native.WS_THICKFRAME) != 0))
             {
                 if (maximized) Native.ShowWindow(hwnd, Native.SW_MAXIMIZE);
                 return false;
             }
+            if (maximize) Native.ShowWindow(hwnd, Native.SW_MAXIMIZE);
             s.Slot = slot;
             s.PlacedMaximized = maximize;
             s.Placed = new WindowSpace(hwnd, MonitorOf(hwnd)).Window();

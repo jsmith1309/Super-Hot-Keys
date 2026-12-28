@@ -80,6 +80,9 @@ namespace SuperHotKey
         public int FullScreenBrightness = -1;                 // for full-screen games and videos, without warmth; -1 = as always
         public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
 
+        // [app_rules]
+        public readonly List<AppRule> AppRules = new List<AppRule>();
+
         // [eye_breaks]
         public bool BreaksEnabled;
         public int BreakEveryMinutes = 20;
@@ -186,9 +189,9 @@ namespace SuperHotKey
                         else if (c.FindList(currentList.Name) != null) { c.Error(lineNo, string.Format("there is already a list called '{0}'", currentList.Name)); section = "skip"; }
                         else c.Lists.Add(currentList);
                     }
-                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks")
+                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks" && section != "app_rules")
                     {
-                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: Monitor 1], [wallpaper] or [eye_breaks])", raw));
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: Monitor 1], [app_rules], [wallpaper] or [eye_breaks])", raw));
                         section = "skip";
                     }
                     continue;
@@ -202,6 +205,7 @@ namespace SuperHotKey
                 else if (section == "display:") c.ParseProfile(lineNo, line, currentProfile);
                 else if (section == "wallpaper") c.ParseWallpaper(lineNo, line);
                 else if (section == "eye_breaks") c.ParseBreaks(lineNo, line);
+                else if (section == "app_rules") c.ParseAppRule(lineNo, line);
                 else if (section == "skip") { }
                 else c.Error(lineNo, "line is outside a [section]");
             }
@@ -319,6 +323,18 @@ namespace SuperHotKey
             }
             if (day) { if (brightness >= 0) p.DayBrightness = brightness; if (temp > 0) p.DayTemp = temp; }
             else { if (brightness >= 0) p.NightBrightness = brightness; if (temp > 0) p.NightTemp = temp; }
+        }
+
+        // brave = monitor 1 half 1
+        private void ParseAppRule(int lineNo, string line)
+        {
+            string app, place;
+            if (!NameValue(line, out app, out place)) { Error(lineNo, "expected APP = PLACE, e.g. notepad = monitor 2 full"); return; }
+            if (app.IndexOfAny(new[] { '\\', '/' }) >= 0) { Error(lineNo, "use the program's name without its folder, e.g. notepad"); return; }
+            AppRule r = AppRule.Parse(app, place);
+            if (r == null) Error(lineNo, string.Format("{0}: {1}; positions: {2}", app, AppRule.Expected, SnapSlot.Expected.Replace("expected ", "").Replace("full, back, ", "full, ")));
+            else if (AppRules.Exists(delegate(AppRule x) { return x.App == r.App; })) Error(lineNo, string.Format("there is already a rule for {0}", r.App));
+            else AppRules.Add(r);
         }
 
         private void ParseBreaks(int lineNo, string line)

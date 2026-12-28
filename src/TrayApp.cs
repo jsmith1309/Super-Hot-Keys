@@ -431,6 +431,7 @@ namespace SuperHotKey
             scheduler.Apply(c);
             Wallpaper.Apply(c);
             EyeBreaks.Apply(c);
+            AppRules.Apply(c);
             RebuildList();
             ResetLockGuard();
             EnforceLocks();
@@ -735,6 +736,7 @@ namespace SuperHotKey
             scheduler.Stop();
             DimOverlay.Stop();
             EyeBreaks.Stop();
+            AppRules.Stop();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             lockTimer.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;

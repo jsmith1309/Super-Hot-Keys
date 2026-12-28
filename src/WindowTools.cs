@@ -146,7 +146,7 @@ namespace SuperHotKey
             return result;
         }
 
-        private static bool IsNormalWindow(IntPtr hwnd)
+        internal static bool IsNormalWindow(IntPtr hwnd)
         {
             if (!Native.IsWindowVisible(hwnd)) return false;
             if (Native.GetWindow(hwnd, Native.GW_OWNER) != IntPtr.Zero) return false;
@@ -233,7 +233,7 @@ namespace SuperHotKey
         // keep its relative size (a window filling half one screen fills half the other);
         // otherwise keep its size, made smaller only if it doesn't fit. A snapped window takes the
         // same slot on the other monitor instead. Call inside a DpiScope.
-        private static void MoveToMonitor(IntPtr hwnd, Display src, Display dst, bool proportional)
+        internal static void MoveToMonitor(IntPtr hwnd, Display src, Display dst, bool proportional)
         {
             if (src == dst || Snapper.MoveTo(hwnd, dst)) return;
             bool maximized = Native.IsZoomed(hwnd);

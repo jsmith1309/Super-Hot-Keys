@@ -34,6 +34,7 @@ namespace SuperHotKey.Tests
             Run("eye breaks", EyeBreakTests);
             Run("keys held and missed", HeldKeys);
             Run("snap slots", SnapSlots);
+            Run("app rules", AppRuleTests);
             Run("full-screen games and videos", FullScreenTests);
             Run("dimming the other monitor", DimTests);
             Run("text templates", Templates);
@@ -428,6 +429,33 @@ namespace SuperHotKey.Tests
             if (s == null) return "none";
             Native.RECT r = s.In(work);
             return string.Format("{0},{1} {2}x{3}", r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        private static void AppRuleTests()
+        {
+            Config c = Config.Parse("[app_rules]\nWindowsTerminal = monitor 2 full   ; comment\nWINWORD.EXE = Monitor 2  FULL\nbrave = monitor 1 half 1\nnotepad = monitor 3\ncalc = 10 0 80 100\nmspaint = centre\n");
+            Eq(0, c.Errors.Count, "all fine");
+            Eq("windowsterminal winword brave notepad calc mspaint", string.Join(" ", c.AppRules.ConvertAll(delegate(AppRule r) { return r.App; }).ToArray()), "names, without .exe");
+            Eq("2 2 1 3 0 0", string.Join(" ", c.AppRules.ConvertAll(delegate(AppRule r) { return r.Monitor.ToString(); }).ToArray()), "monitors; 0 = the one it opens on");
+            True(c.AppRules[0].Slot.Full && c.AppRules[1].Slot.Full && c.AppRules[3].Slot == null, "positions; none = as big as it opens");
+            Eq("monitor 2 full", c.AppRules[1].Text, "tidied for the log");
+            Native.RECT half = c.AppRules[2].Slot.In(Rect(0, 0, 3840, 2160));
+            Eq("0 0 1920 2160", half.Left + " " + half.Top + " " + half.Right + " " + half.Bottom, "left half");
+            foreach (string bad in new[] { "", "monitor", "monitor 0", "monitor two", "monitor -1", "2 full", "monitor 2 left", "back", "monitor 1 back", "full monitor 2", "monitor 2 half 3" })
+                Eq(1, Config.Parse("[app_rules]\nbrave = " + bad + "\n").Errors.Count, "reported: " + bad);
+            Eq(1, Config.Parse("[app_rules]\nbrave = full\nBrave.exe = centre\n").Errors.Count, "two rules for one app");
+            Eq(1, Config.Parse("[app_rules]\nC:\\Apps\\brave.exe = full\n").Errors.Count, "a folder");
+            Eq(1, Config.Parse("[app_rules]\nbrave\n").Errors.Count, "no place");
+
+            // Which windows of an app that's already open are left alone.
+            Native.POINT away = new Native.POINT(), tab = new Native.POINT();
+            away.X = 3000; away.Y = 1500;
+            tab.X = 500; tab.Y = 130;
+            Native.RECT normal = Rect(100, 100, 1500, 1000), small = Rect(100, 100, 700, 800);
+            True(AppRules.WhyNot(normal, away, 1.5f) == null, "a new window");
+            True(AppRules.WhyNot(small, away, 1f) != null, "a small pop-up");
+            True(AppRules.WhyNot(normal, tab, 1f) != null, "a tab dropped there");
+            True(AppRules.WhyNot(Rect(100, 100, 1130, 700), away, 1.5f) != null, "small counts in this monitor's scaling");
         }
 
         private static void SnapSlots()

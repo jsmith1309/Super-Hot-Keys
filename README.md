@@ -165,6 +165,24 @@ Monitor 1 = D:\Pictures\Wide
 Monitor 2 = D:\Pictures\Tall
 ```
 
+### App rules: where an app opens
+
+A line in `[app_rules]` puts an app's windows in the same place each time they open:
+
+```ini
+[app_rules]
+notepad = monitor 2 full        ; maximised on Monitor 2
+mspaint = monitor 1 half 1      ; left half of Monitor 1
+```
+
+- **Name:** the app's process name, as in Task Manager > *Details* (`.exe` may be left out).
+- **Place:** a monitor (`monitor 2`), a snap position (the same words as for `snap`), or both. With only a monitor the window keeps its size; with only a position it stays on the monitor it opens on.
+- **When:** each time one of the app's windows opens. Windows that are already open (also when SuperHotKey starts, or the settings are reloaded) stay where they are, and a window can be moved freely afterwards. Closing an app to the tray and opening it again counts as opening.
+- **Left alone:** dialogs and splash screens. And if the app is already open: small pop-ups (such as a sign-in window), windows that stay on top, and tabs dragged out into their own window.
+- `CapsLock+0` puts a window back where the app had opened it.
+- If that monitor is off, the window stays where it opens. Windows of programs that run as administrator can't be moved, unless SuperHotKey does too.
+- Each placed window is noted in `SuperHotKey.log`.
+
 ### Eye breaks
 
 Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance (moved here from Desktop Clock, with the same settings).
@@ -244,6 +262,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+Tab` cycles a browser's windows; `CapsLock+W` lists the windows on the monitor under the pointer and switches to the one picked.
 - [ ] `CapsLock+S` / `Shift+S` swap windows between the 4K and the portrait screen at sensible sizes; maximised windows stay maximised.
 - [ ] `CapsLock+D` empties the monitor under the pointer; pressing again brings the windows back.
+- [ ] With rules in `[app_rules]`: each app opens in its place, also when it was last closed maximised or on the other monitor; a dialog, a small pop-up and a dragged-out tab stay where they are; `CapsLock+0` puts the window back.
 - [ ] `CapsLock+Space` jumps the pointer across; `CapsLock+X` keeps it on one monitor until pressed again (also after switching windows).
 - [ ] `CapsLock+P` copies the monitor under the pointer and saves a PNG in Pictures\Screenshots.
 - [ ] `CapsLock+=` / `CapsLock+-` change the brightness of the monitor under the pointer (try both monitors); with Shift, both together.
