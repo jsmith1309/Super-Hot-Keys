@@ -15,7 +15,8 @@ namespace SuperHotKey
     {
         // ================= starting programs =================
 
-        public static void Start(string target, string arguments)
+        // False (and a message) if it couldn't be started.
+        public static bool Start(string target, string arguments)
         {
             // Running as admin: start it through Explorer, so it gets normal rights. If that
             // fails, don't start it at all: starting it directly would give it admin rights, and
@@ -24,10 +25,10 @@ namespace SuperHotKey
             {
                 if (ShellLauncher.TryStart(Environment.ExpandEnvironmentVariables(target),
                         Environment.ExpandEnvironmentVariables(arguments ?? ""), 1 /* SW_SHOWNORMAL */))
-                    return;
+                    return true;
                 Log.Write(string.Format("Not started (running as admin, and Explorer couldn't start it with normal rights): {0}", WithoutQuery(target)));
                 TrayApp.Notify("Not started: SuperHotKey runs as admin and Explorer couldn't start it normally");
-                return;
+                return false;
             }
             try
             {
@@ -35,11 +36,13 @@ namespace SuperHotKey
                 if (!string.IsNullOrEmpty(arguments)) psi.Arguments = Environment.ExpandEnvironmentVariables(arguments);
                 psi.UseShellExecute = true;
                 Process.Start(psi);
+                return true;
             }
             catch (Exception e)
             {
                 Log.Write(string.Format("Could not start '{0}': {1}", WithoutQuery(target), e.Message));
                 TrayApp.Notify(string.Format("Could not start {0}: {1}", WithoutQuery(target), e.Message));
+                return false;
             }
         }
 

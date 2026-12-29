@@ -46,7 +46,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Snap it to a quarter (upright monitor: a strip) | `Caps+Shift+1` to `4` |
 | Put a snapped window back where it was | `Caps+0` |
 | Snap positions of your own, in percent of the screen | `snap` in `keys.ini` |
-| Save where all windows are (three layouts) / put them back | `Caps+Shift+F1` to `F3` / `Caps+F1` to `F3` |
+| Save where all windows are (three layouts) / put them back (press again: open the apps that are missing) | `Caps+Shift+F1` to `F3` / `Caps+F1` to `F3` |
 | App rules: an app always opens on the monitor and in the position you choose | `[app_rules]` in `keys.ini` |
 | Swap this window with the other monitor's / swap the two screens | `Caps+S` / `Caps+Shift+S` |
 | Pick from the windows on the monitor under the pointer | `Caps+W` |
@@ -84,7 +84,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 |---|---|
 | Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance | on |
 | A notice 10 seconds before, with *Start now* (and *Postpone 5 min* if allowed) | on |
-| Time away (5 minutes idle, locked, asleep) counts as a rest | automatic |
+| Time away (5 minutes idle, locked, asleep, or the screens turned off with `Caps+Z`) counts as a rest | automatic |
 | Keys are blocked during a break; Esc and Alt+F4 don't end it; optional Skip button | `allow_skip` |
 | Take a break now | tray menu |
 

@@ -106,6 +106,7 @@ namespace SuperHotKey
             if (IsOpening(hwnd)) return;
             AppRule rule = RuleFor(hwnd);
             if (rule == null) return;
+            if (LayoutOpener.Expects(rule.App)) { known[hwnd] = 0; return; } // a layout puts it in its place
 
             Opening o = new Opening();
             o.Window = hwnd;
@@ -215,7 +216,7 @@ namespace SuperHotKey
         }
 
         // Either button: they can be swapped.
-        private static bool ButtonDown()
+        internal static bool ButtonDown()
         {
             return Native.GetAsyncKeyState(1) < 0 || Native.GetAsyncKeyState(2) < 0;
         }

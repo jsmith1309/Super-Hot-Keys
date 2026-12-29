@@ -778,6 +778,7 @@ namespace SuperHotKey
             AppRules.Stop();
             Crossing.Stop();
             LineUp.Close();
+            LayoutOpener.Stop();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             lockTimer.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;

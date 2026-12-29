@@ -238,7 +238,7 @@ namespace SuperHotKey
                 {
                     if (l.Key) { WindowLayouts.Save(l.Value); return; }
                     Binding save = h.Settings.Bindings.Find(delegate(Binding x) { return x.Action == "layout" && x.Data.Equals(new KeyValuePair<bool, string>(true, l.Value)); });
-                    WindowLayouts.Restore(l.Value, save == null ? null : save.Combo);
+                    WindowLayouts.Restore(l.Value, b.Combo, save == null ? null : save.Combo);
                 });
             });
             d.Validate = delegate(Binding b)

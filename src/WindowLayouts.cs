@@ -20,10 +20,12 @@ namespace SuperHotKey
         public string Title;         // a fingerprint: the title itself can be private
         public long Handle;          // the window itself, for as long as it's open
         public uint Pid;
+        public bool Fixed;           // it can't be resized
+        public string Start, Arguments; // how to start its app, null = unknown
     }
 
-    // Saves where the open windows are, and puts them back. Only windows that are open are moved:
-    // nothing is started. Kept in window-layouts.ini next to the exe. UI thread.
+    // Saves where the open windows are, and puts them back. Apps that aren't open are only started when
+    // you ask a second time (LayoutOpener). Kept in window-layouts.ini next to the exe. UI thread.
     internal static class WindowLayouts
     {
         // Replaced in tests.
@@ -41,6 +43,13 @@ namespace SuperHotKey
         {
             List<LayoutWindow> windows = Look();
             if (windows.Count == 0) { TrayApp.Notify("No open windows to save"); return; }
+            foreach (LayoutWindow w in windows)
+            {
+                AppStart s = AppStart.Of(w.Pid);
+                if (s == null) continue;
+                w.Start = s.File;
+                w.Arguments = s.Arguments;
+            }
             try
             {
                 Dictionary<string, List<LayoutWindow>> all = Load();
@@ -83,6 +92,7 @@ namespace SuperHotKey
                     w.Handle = hwnd.ToInt64();
                     w.Title = Fingerprint(WindowTools.TitleOf(hwnd));
                     w.Active = hwnd == front;
+                    w.Fixed = (Native.GetWindowLong(hwnd, Native.GWL_STYLE) & Native.WS_THICKFRAME) == 0;
                     w.Maximized = !w.Minimized && Native.IsZoomed(hwnd);
                     if (!w.Minimized && !w.Maximized)
                     {
@@ -104,8 +114,15 @@ namespace SuperHotKey
 
         // ================= put back =================
 
-        public static void Restore(string name, string saveKeys)
+        private const int AskedMs = 30000;
+        private static string asked;    // the layout whose missing apps the last message offered to open
+        private static int askedAt;
+
+        // keys: the shortcut that was pressed.
+        public static void Restore(string name, string keys, string saveKeys)
         {
+            bool open = asked == name && unchecked(Environment.TickCount - askedAt) < AskedMs;
+            asked = null;
             List<LayoutWindow> saved;
             try
             {
@@ -121,18 +138,39 @@ namespace SuperHotKey
                 TrayApp.Notify("Can't read the layouts. " + e.Message);
                 return;
             }
-            string result = PutBack(saved);
+            List<string> missing;
+            string result = PutBack(saved, out missing);
+            // Also those that only show a splash screen so far.
+            List<string> starting = new List<string>();
+            foreach (LayoutWindow w in saved)
+            {
+                if (LayoutOpener.IsStarting(w.App) || LayoutOpener.IsOpening(w.App, name)) Add(starting, w.App);
+            }
+            missing.RemoveAll(starting.Contains);
+            List<string> known = missing.FindAll(delegate(string app) { return saved.Exists(delegate(LayoutWindow w) { return w.App == app && w.Start != null; }); });
+            missing.RemoveAll(known.Contains);
+            if (starting.Count > 0) result += ". Still opening: " + string.Join(", ", starting.ToArray());
+            if (known.Count > 0 && open) result += ". Opening " + string.Join(", ", known.ToArray());
+            else if (known.Count > 0) result += string.Format(". Not open: {0}. Press {1} again to open {2}", string.Join(", ", known.ToArray()), keys, known.Count == 1 ? "it" : "them");
+            if (missing.Count > 0) result += string.Format(". Not open: {0} (to have {1} opened too, save the layout again)", string.Join(", ", missing.ToArray()), missing.Count == 1 ? "it" : "them");
             Log.Write(string.Format("layout {0}: {1}", name, result));
             TrayApp.Notify(string.Format("Layout {0}: {1}", name, result));
+            LayoutOpener.Open(name, saved, open ? known : new List<string>(), starting);
+            if (known.Count > 0 && !open)
+            {
+                asked = name;
+                askedAt = Environment.TickCount;
+            }
         }
 
-        // Returns what happened.
-        internal static string PutBack(List<LayoutWindow> saved)
+        // Returns what happened. missing: the apps without any window. The windows in saved get the handles of
+        // the open windows they are (0 = none).
+        internal static string PutBack(List<LayoutWindow> saved, out List<string> missing)
         {
             List<LayoutWindow> open = Look();
             int[] match = Match(saved, open);
             int placed = 0;
-            List<string> closed = new List<string>(), refused = new List<string>(), off = new List<string>();
+            List<string> refused = new List<string>(), off = new List<string>();
             IntPtr front = IntPtr.Zero;
             List<IntPtr> stack = new List<IntPtr>(); // front first
             using (new DpiScope())
@@ -141,7 +179,9 @@ namespace SuperHotKey
                 for (int i = 0; i < saved.Count; i++)
                 {
                     LayoutWindow w = saved[i];
-                    if (match[i] < 0) { Add(closed, w.App); continue; }
+                    w.Handle = match[i] < 0 ? 0 : open[match[i]].Handle;
+                    if (match[i] < 0) continue;
+                    w.Pid = open[match[i]].Pid;
                     IntPtr hwnd = new IntPtr(open[match[i]].Handle);
                     Display mon = all.Find(delegate(Display d) { return d.Number == w.Monitor; });
                     if (mon == null) { Add(off, "Monitor " + w.Monitor); continue; }
@@ -149,7 +189,7 @@ namespace SuperHotKey
                     if (!WindowTools.Answers(hwnd, 200) || !Put(hwnd, w, mon)) { Add(refused, w.App); continue; }
                     placed++;
                     // Those that stay on top of all others have an order of their own.
-                    if (w.Minimized || (Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0) continue;
+                    if (w.Minimized || OnTop(hwnd)) continue;
                     stack.Add(hwnd);
                     if (w.Active) front = hwnd;
                 }
@@ -160,21 +200,63 @@ namespace SuperHotKey
                 // to the front, then put each of the others right behind the one before it.
                 if (front == IntPtr.Zero) front = stack[0];
                 Activate(front);
-                stack.Remove(front);
-                IntPtr above = front;
-                foreach (IntPtr hwnd in stack)
-                {
-                    if (Native.SetWindowPos(hwnd, above, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE)) above = hwnd;
-                }
+                Behind(front, stack);
+            }
+
+            // Also open: a full screen video, and windows on another desktop.
+            missing = new List<string>();
+            List<string> here = OpenWindows().ConvertAll(new Converter<IntPtr, string>(ProcessNames.OfWindow)), elsewhere = null, away = new List<string>();
+            foreach (LayoutWindow w in saved)
+            {
+                if (w.Handle != 0 || here.Contains(w.App)) continue;
+                if (elsewhere == null) elsewhere = VirtualDesktops.AppsElsewhere();
+                Add(elsewhere.Contains(w.App) ? away : missing, w.App);
             }
             StringBuilder sb = new StringBuilder(placed == 0 ? "no windows moved" : Count(placed) + " in place");
-            if (closed.Count > 0) sb.Append(". Not open: " + string.Join(", ", closed.ToArray()));
+            if (away.Count > 0) sb.Append(". On another desktop: " + string.Join(", ", away.ToArray()));
             if (off.Count > 0) sb.Append(". Off: " + string.Join(", ", off.ToArray()));
             if (refused.Count > 0) sb.Append(". Couldn't move: " + string.Join(", ", refused.ToArray()));
             return sb.ToString();
         }
 
-        private static bool Put(IntPtr hwnd, LayoutWindow w, Display mon)
+        private static void Behind(IntPtr front, List<IntPtr> windows)
+        {
+            IntPtr above = front;
+            foreach (IntPtr hwnd in windows)
+            {
+                if (hwnd != front && Native.SetWindowPos(hwnd, above, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE)) above = hwnd;
+            }
+        }
+
+        // The order again, after apps were opened. keepFront: you're working, so your window stays in front.
+        internal static void StackAgain(List<LayoutWindow> saved, bool keepFront)
+        {
+            List<IntPtr> stack = new List<IntPtr>();
+            IntPtr front = IntPtr.Zero;
+            foreach (LayoutWindow w in saved)
+            {
+                IntPtr hwnd = new IntPtr(w.Handle);
+                if (w.Handle == 0 || !WindowTools.IsNormalWindow(hwnd) || Native.IsIconic(hwnd) || OnTop(hwnd)) continue;
+                stack.Add(hwnd);
+                if (w.Active) front = hwnd;
+            }
+            if (stack.Count == 0) return;
+            if (front == IntPtr.Zero) front = stack[0];
+            if (!keepFront) Activate(front);
+            else
+            {
+                IntPtr now = Native.GetForegroundWindow();
+                front = now != IntPtr.Zero && WindowTools.IsNormalWindow(now) && !OnTop(now) ? now : stack[0];
+            }
+            Behind(front, stack);
+        }
+
+        private static bool OnTop(IntPtr hwnd)
+        {
+            return (Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
+        }
+
+        internal static bool Put(IntPtr hwnd, LayoutWindow w, Display mon)
         {
             if (w.Minimized)
             {
@@ -244,6 +326,9 @@ namespace SuperHotKey
                     else sb.Append(string.Format(CultureInfo.InvariantCulture, "; at {0} {1} {2} {3} of {4} {5}", w.At.Left, w.At.Top, w.At.Right, w.At.Bottom, w.Width, w.Height));
                     if (w.Slot != null) sb.Append("; slot " + w.Slot);
                     if (w.Active) sb.Append("; active");
+                    if (w.Fixed) sb.Append("; fixed");
+                    if (w.Start != null) sb.Append("; start " + Escape(w.Start));
+                    if (w.Start != null && w.Arguments != null) sb.Append("; with " + Escape(w.Arguments));
                     sb.Append("\r\n");
                 }
             }
@@ -281,6 +366,7 @@ namespace SuperHotKey
             foreach (string part in text.Split(';'))
             {
                 string[] p = part.Trim().Split(' ');
+                string rest = part.Trim().Substring(p[0].Length).Trim();
                 int[] n = new int[7];
                 switch (p[0])
                 {
@@ -290,6 +376,9 @@ namespace SuperHotKey
                     case "maximised": w.Maximized = place = true; break;
                     case "minimised": w.Minimized = place = true; break;
                     case "active": w.Active = true; break;
+                    case "fixed": w.Fixed = true; break;
+                    case "start": if (rest.Length > 0) w.Start = Unescape(rest); break;
+                    case "with": if (rest.Length > 0) w.Arguments = Unescape(rest); break;
                     case "slot": w.Slot = string.Join(" ", p, 1, p.Length - 1); break;
                     case "at":
                         if (p.Length != 8 || p[5] != "of") return null;
@@ -309,6 +398,17 @@ namespace SuperHotKey
                 }
             }
             return place && w.Monitor > 0 ? w : null;
+        }
+
+        // The parts of a line are separated by semicolons.
+        private static string Escape(string s)
+        {
+            return s.Replace("%", "%25").Replace(";", "%3B");
+        }
+
+        private static string Unescape(string s)
+        {
+            return s.Replace("%3B", ";").Replace("%25", "%");
         }
 
         internal static string Fingerprint(string title)

@@ -97,7 +97,7 @@ namespace SuperHotKey
         {
             if (config == null) return;
             int idle = IdleSeconds();
-            Handle(schedule.Tick(Now(), idle, locked), string.Format("schedule; idle {0} s, locked {1}, away {2}", idle, locked, schedule.Away));
+            Handle(schedule.Tick(Now(), idle, locked || Power.Dark), string.Format("schedule; idle {0} s, locked {1}, away {2}", idle, locked, schedule.Away));
             if (schedule.State == BreakState.Warning || schedule.State == BreakState.Break) Verify();
             if (schedule.State == BreakState.Break)
             {

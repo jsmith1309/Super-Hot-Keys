@@ -471,6 +471,15 @@ namespace SuperHotKey
         [DllImport("kernel32.dll")]
         public static extern bool CloseHandle(IntPtr hObject);
 
+        // The app ID of a program from the Store; an error for others.
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetApplicationUserModelId(IntPtr hProcess, ref uint length, StringBuilder id);
+
+        public const int ProcessCommandLineInformation = 60;
+
+        [DllImport("ntdll.dll")]
+        public static extern int NtQueryInformationProcess(IntPtr hProcess, int what, IntPtr buffer, int length, out int needed);
+
         // ---- monitor identity ----
         // Every struct that holds text is marked CharSet.Unicode: without it, .NET lays the
         // text out as 1-byte characters and the struct is too small for what Windows writes.

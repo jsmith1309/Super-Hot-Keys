@@ -198,19 +198,21 @@ mspaint = monitor 1 half 1      ; left half of Monitor 1
 
 `layout save 1` remembers every open window: its monitor, size and position, whether it's maximised or minimised, and which one is in front. `layout 1` puts them back.
 
-- **Only open windows are moved.** Nothing is started; the message names the apps that aren't open. Windows that weren't in the layout stay where they are.
+- **Open windows are moved; nothing is started by itself.** The message names the apps that aren't open: press the same shortcut again within 30 seconds to open them. Windows that weren't in the layout stay where they are.
+- **Opening apps:** each app that has no window is started once, and its window goes to its saved place when it appears. If the layout has two windows of an app, the second is placed only if the app opens it by itself. Documents and web pages aren't reopened, but a browser's profile is kept. An app that's open on another virtual desktop isn't started again. `[app_rules]` wait while a layout places an app.
+- **Apps that can't be opened:** those in layouts saved by an older version (save the layout again), Store apps that Windows shows in a frame of its own (such as Calculator), and programs run with arguments of their own (such as a Python script). If an update moves a program, the message says it wasn't found: save the layout again.
 - **Which window is which:** the same window if it's still open; after a restart, a window of the same app with the same title, else the app's next window.
 - If the resolution or the taskbar has changed, positions are kept in proportion. Windows of a monitor that's off stay where they are.
 - `CapsLock+0` puts a single window back where it was before.
 - Something that's full screen is neither saved nor moved. Windows of programs that run as administrator can't be moved.
-- Saving again under the same name replaces the layout. They are kept in `window-layouts.ini` next to the program, with fingerprints of the window titles, not the titles.
+- Saving again under the same name replaces the layout. They are kept in `window-layouts.ini` next to the program, with how each app is started, and fingerprints of the window titles, not the titles.
 
 ### Eye breaks
 
 Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance (moved here from Desktop Clock, with the same settings).
 
 - A notice at the top of each screen warns 10 seconds before, with **Start now**.
-- Time away counts as rest: 5 minutes without input, a locked PC or sleep start the count over when you're back.
+- Time away counts as rest: 5 minutes without input, a locked PC, sleep or turning the screens off (`screens_off`) start the count over when you're back.
 - During a break, keys you press don't reach your apps; Esc and Alt+F4 don't end it. With `allow_skip = on` you get a **Skip** button and **Postpone 5 min** on the notice.
 - Tray menu: **Eye breaks** (on/off, shows when the next one is due) and **Take an eye break now**. The action `eye_break` (or `eye_break toggle`) can be put on any shortcut.
 
@@ -300,6 +302,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] Tray > *Displays* > *Turn Monitor 2 off in Windows*, *Keep*; the menu then has one *Turn Monitor 2 back on* line, and it comes back in the same place. The same for Monitor 1: it's the main display again.
 - [ ] Tray > *Displays* > *Line up the monitors for the pointer*: a line on each monitor; dragging, the wheel and the arrow keys move the second one, *Save* keeps it, Esc cancels. The pointer then crosses level, both ways and along the whole edge, also while dragging a window; not with `CapsLock+X` on.
 - [ ] Tray > *Displays* > *Sticky edge between the monitors*: the pointer stops at the edge and crosses when pushed further, or at once with Ctrl held; it still moves up and down along the edge.
+- [ ] Close two apps of a saved layout and press its shortcut: they're named, not started. Press it again: each opens once, in its place.
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

@@ -92,6 +92,9 @@ namespace SuperHotKey
 
         internal static bool Holding { get { return hold != Hold.None; } }
 
+        // Turned off with Caps+Z, and no input since: nothing should turn them on, and your eyes are resting.
+        public static bool Dark { get { return hold == Hold.Dark; } }
+
         public static void ScreensOff()
         {
             WhenQuiet(delegate

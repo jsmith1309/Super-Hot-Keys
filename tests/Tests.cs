@@ -468,7 +468,9 @@ namespace SuperHotKey.Tests
                 Eq("off(True) ", done, "then off, with the PC already kept awake");
                 wait(3 * 3600000);
                 True(Power.Holding && state == Pc, "three hours later: still awake");
+                True(Power.Dark, "no eye breaks while the screens are off");
                 use(1000);
+                True(!Power.Dark, "but once they're on again");
                 wait(30000);
                 True(Power.Holding, "mouse knocked: still awake");
                 wait(3600000);
@@ -643,6 +645,12 @@ namespace SuperHotKey.Tests
             return string.Join(" ", Array.ConvertAll(WindowLayouts.Match(saved, new List<LayoutWindow>(open)), delegate(int i) { return i.ToString(); }));
         }
 
+        private static string Kept(string app, string commandLine)
+        {
+            string a;
+            return (AppStart.Keep(app, commandLine, out a) ? "yes " : "no ") + a;
+        }
+
         private static void LayoutTests()
         {
             // The shortcuts.
@@ -665,8 +673,9 @@ namespace SuperHotKey.Tests
             // The file: written and read back.
             LayoutWindow half = Win("notepad", 123456789012, 42, "0a1b");
             half.At = Rect(-7, 0, 1920, 2088); half.Width = 3840; half.Height = 2088; half.Slot = "half 1"; half.Active = true;
+            half.Start = "C:\\100%; odd\\%3B\\note pad.exe"; half.Arguments = "--app-id=x;y";
             LayoutWindow max = Win("some app 2", 5, 6, "ff"); max.Maximized = true; max.Monitor = 2;
-            LayoutWindow min = Win("mail", 7, 8, "ee"); min.Minimized = true;
+            LayoutWindow min = Win("mail", 7, 8, "ee"); min.Minimized = true; min.Fixed = true; min.Start = "shell:AppsFolder\\Mail_1!App";
             Dictionary<string, List<LayoutWindow>> all = new Dictionary<string, List<LayoutWindow>>();
             all["1"] = new List<LayoutWindow> { half, max, min };
             all["my work"] = new List<LayoutWindow> { max };
@@ -675,6 +684,21 @@ namespace SuperHotKey.Tests
             Eq(text, WindowLayouts.Format(read), "written and read back");
             Eq("notepad -7 1920 3840 half 1 True", string.Join(" ", new object[] { read["1"][0].App, read["1"][0].At.Left, read["1"][0].At.Right, read["1"][0].Width, read["1"][0].Slot, read["1"][0].Active }), "a window");
             Eq(1, read["MY WORK"].Count, "names without regard to case");
+            Eq(half.Start + "|" + half.Arguments, read["1"][0].Start + "|" + read["1"][0].Arguments, "how to start it, with odd characters");
+            Eq("True shell:AppsFolder\\Mail_1!App ", read["1"][2].Fixed + " " + read["1"][2].Start + " " + read["1"][2].Arguments, "a Store app that can't be resized");
+            True(read["1"][1].Start == null && !read["1"][1].Fixed, "a layout saved by an older version");
+
+            // What's kept of how an app was started: never documents, web addresses or how it was started this time.
+            Eq("yes ", Kept("winword", "\"C:\\Office\\WINWORD.EXE\" /n \"C:\\Docs\\Private letter.docx\" /o"), "Word without the document");
+            Eq("yes ", Kept("notepad", "notepad.exe C:\\notes.txt"), "Notepad without the file");
+            Eq("yes ", Kept("chrome", "\"C:\\c\\chrome.exe\" --flag --single-argument https://example.com/?q=--app=x"), "a browser without the web address");
+            Eq("yes ", Kept("mail", "\"C:\\m\\mail.exe\" --hidden --autostart"), "not started hidden, as when signing in");
+            Eq("yes --profile-directory=\"Profile 1\"", Kept("chrome", "\"C:\\c\\chrome.exe\" --profile-directory=\"Profile 1\" --restart https://example.com"), "the browser profile");
+            Eq("yes \"--profile-directory=Profile 1\" --app-id=abc", Kept("chrome", "chrome.exe \"--profile-directory=Profile 1\" --app-id=abc"), "a web app in a profile");
+            Eq("yes \"F:\\My App\"", Kept("electron", "\"F:\\e\\electron.exe\" \"F:\\My App\""), "a program run by another program");
+            Eq("yes F:\\app", Kept("electron", "F:\\e\\electron.exe  F:\\app "), "without quotes");
+            Eq("no ", Kept("electron", "electron.exe ."), "unknown folder");
+            Eq("no ", Kept("python", "python.exe C:\\a.py --password=x"), "with arguments of its own");
             Eq(1, WindowLayouts.Parse("junk\na = monitor 1; maximised\n[1]\na = monitor 1; maximised\nb = monitor 1\nc = monitor x; maximised\nd = monitor 1; at 1 2 3 of 4 5\ne = monitor 1; at 5 5 1 1 of 10 10\nf = monitor 1; at 0 0 5 5 of 0 0\ng\n")["1"].Count, "damaged lines are left out");
             string print = WindowLayouts.Fingerprint("Private title");
             True(print.Length == 12 && print == WindowLayouts.Fingerprint("Private title") && print != WindowLayouts.Fingerprint("Private titlE"), "fingerprint of a title");

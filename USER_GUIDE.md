@@ -186,7 +186,8 @@ Each shortcut puts the active window in part of the monitor it's on. A wide moni
 
 Arrange your windows the way you like them and press **Caps+Shift+F1** to save that as layout 1. Later, **Caps+F1** puts them all back: after a restart, after a game changed the resolution, or just when things got messy. F2 and F3 hold two more layouts, for example one for work and one for the evening.
 
-- Only windows that are open are moved. Nothing is started; the message tells you which apps weren't open.
+- **Apps that aren't open** are named in the message, for example *Not open: winword, brave. Press Caps+F1 again to open them*. Press it again within 30 seconds and each of them opens once, in its place. Documents and web pages aren't reopened.
+- Layouts saved before this was added don't know how to start the apps yet: open them all, arrange them, and save the layout again.
 - Windows you opened since then stay where they are.
 - Minimised windows are minimised again, and the window that was in front comes to the front.
 - **Caps+0** puts one window back where it was before. Saving again replaces the layout.
@@ -319,7 +320,7 @@ Looking at a screen for a long time strains the eyes. Every **20 minutes**, ever
 - **A warning first:** 10 seconds before, a small notice at the top of each screen says "Eye break in 10 s". Click **Start now** to rest straight away.
 - **It really happens:** during a break, keys you press don't reach your apps, and Esc or Alt+F4 don't end it.
 - **Skip and Postpone:** with `allow_skip = on`, the break shows a **Skip** button and the notice offers **Postpone 5 min**.
-- **Time away counts as rest:** if you've been away (no keyboard or mouse for 5 minutes, PC locked, or asleep), the count starts over when you're back.
+- **Time away counts as rest:** if you've been away (no keyboard or mouse for 5 minutes, PC locked, asleep, or the screens turned off with **Caps+Z**), the count starts over when you're back.
 - **On/off:** tray > **Eye breaks**. The menu also shows when the next break is due. **Take an eye break now** starts one straight away.
 
 Change the timing in the `[eye_breaks]` section of `keys.ini`:
