@@ -220,6 +220,14 @@ namespace SuperHotKey
             Notify(on ? "Sticky edge: on. Push a little further to cross, or hold Ctrl" : "Sticky edge: off");
         }
 
+        private void ToggleTaskbarSpace()
+        {
+            bool on = !Settings.TaskbarSpace;
+            if (!SaveSetting("display", "taskbar_space", on ? "on" : "off")) return;
+            LoadSettings(true);
+            Notify(on ? "Keep windows off the taskbar: on" : "Keep windows off the taskbar: off");
+        }
+
         private void SaveLevel(string monitor, double mm)
         {
             if (!SaveSetting("pointer", monitor, mm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " mm") || !SaveSetting("pointer", "smooth_crossing", "on")) return;
@@ -291,7 +299,10 @@ namespace SuperHotKey
             line.Enabled = on > 1;
             displaysMenu.DropDownItems.Add(line);
             List<KeyValuePair<string, Action>> choices = DisplayLayout.Choices();
-            if (choices.Count > 0) displaysMenu.DropDownItems.Add(new ToolStripSeparator());
+            displaysMenu.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripMenuItem room = new ToolStripMenuItem("Keep windows off the taskbar", null, delegate { ToggleTaskbarSpace(); });
+            room.Checked = Settings.TaskbarSpace;
+            displaysMenu.DropDownItems.Add(room);
             foreach (KeyValuePair<string, Action> c in choices)
             {
                 Action act = c.Value;
@@ -469,6 +480,7 @@ namespace SuperHotKey
             EyeBreaks.Apply(c);
             AppRules.Apply(c);
             Crossing.Apply(c);
+            TaskbarSpace.Apply(c);
             RebuildList();
             ResetLockGuard();
             EnforceLocks();
@@ -779,6 +791,7 @@ namespace SuperHotKey
             Crossing.Stop();
             LineUp.Close();
             LayoutOpener.Stop();
+            TaskbarSpace.Stop();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             lockTimer.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;

@@ -36,6 +36,7 @@ namespace SuperHotKey.Tests
             Run("snap slots", SnapSlots);
             Run("app rules", AppRuleTests);
             Run("window layouts", LayoutTests);
+            Run("the taskbar's room", TaskbarTests);
             Run("smooth crossing", CrossingTests);
             Run("sleep and screens off", PowerTests);
             Run("full-screen games and videos", FullScreenTests);
@@ -530,6 +531,34 @@ namespace SuperHotKey.Tests
         {
             int toX, toY;
             return m.Cross(fromX, fromY, x, y, out toX, out toY) ? toX + "," + toY : "-";
+        }
+
+        private static string Room(Native.RECT screen, Native.RECT work, Native.RECT bar)
+        {
+            Native.RECT r;
+            return TaskbarSpace.Missing(screen, work, bar, out r) ? Corners(r) : "-";
+        }
+
+        private static void TaskbarTests()
+        {
+            Native.RECT one = Rect(0, 0, 3840, 2160), two = Rect(3840, 0, 4920, 1920);
+            Eq("0,0 3840,2088", Room(one, one, Rect(0, 2088, 3840, 2160)), "at the bottom");
+            Eq("3840,0 4920,1872", Room(two, two, Rect(3840, 1872, 4920, 1920)), "of the second monitor");
+            Eq("-", Room(two, two, Rect(0, 2088, 3840, 2160)), "the other monitor's taskbar");
+            Eq("0,72 3840,2160", Room(one, one, Rect(0, 0, 3840, 72)), "at the top");
+            Eq("90,0 3840,2160", Room(one, one, Rect(0, 0, 90, 2160)), "on the left");
+            Eq("0,0 3750,2160", Room(one, one, Rect(3750, 0, 3840, 2160)), "on the right");
+            Eq("-", Room(one, Rect(0, 0, 3840, 2088), Rect(0, 2088, 3840, 2160)), "it has its room");
+            Eq("-", Room(one, Rect(0, 0, 3840, 2100), Rect(0, 2088, 3840, 2160)), "some room: someone chose that");
+            Eq("100,0 3840,2088", Room(one, Rect(100, 0, 3840, 2160), Rect(0, 2088, 3840, 2160)), "room for another bar stays");
+            Eq("-", Room(one, one, Rect(0, 2158, 3840, 2230)), "hidden below the edge");
+            Eq("-", Room(one, one, Rect(0, 2156, 3840, 2160)), "only a thin line");
+            Eq("-", Room(one, one, Rect(900, 2088, 2900, 2160)), "a dock that isn't the full width");
+            Eq("-", Room(one, one, Rect(0, 1000, 3840, 2160)), "far too high");
+            Config c = Config.Parse("[display]\ntaskbar_space = on\n");
+            True(c.TaskbarSpace && c.Errors.Count == 0, "the setting");
+            Eq(1, Config.Parse("[display]\ntaskbar_space = maybe\n").Errors.Count, "neither on nor off");
+            True(!Config.Parse("").TaskbarSpace, "off by default");
         }
 
         private static void CrossingTests()

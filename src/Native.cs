@@ -459,6 +459,34 @@ namespace SuperHotKey
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
+        // ---- the taskbar's room ----
+        public const uint SPI_SETWORKAREA = 0x002F, WM_SETTINGCHANGE = 0x001A;
+        public const uint ABM_GETSTATE = 4;
+        public const long ABS_AUTOHIDE = 1;
+        public static readonly IntPtr HWND_BROADCAST = new IntPtr(0xFFFF);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct APPBARDATA
+        {
+            public uint cbSize;
+            public IntPtr hWnd;
+            public uint uCallbackMessage, uEdge;
+            public RECT rc;
+            public IntPtr lParam;
+        }
+
+        [DllImport("shell32.dll")]
+        public static extern IntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
+
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+        public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref RECT pvParam, uint fWinIni);
+
+        [DllImport("user32.dll", EntryPoint = "SendNotifyMessageW")]
+        public static extern bool SendNotifyMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
         // ---- processes ----
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 

@@ -81,6 +81,7 @@ namespace SuperHotKey
         public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
 
         // [pointer]
+        public bool TaskbarSpace;                             // give the taskbars their room back if Windows forgets it
         public bool SmoothCrossing;
         public int StickyEdge;                                // pixels to push before the pointer crosses; 0 = off
         public const int StickyOn = 150;
@@ -331,6 +332,10 @@ namespace SuperHotKey
                     else if (value.Equals("on", StringComparison.OrdinalIgnoreCase)) FullScreenBrightness = 100;
                     else if (int.TryParse(value.TrimEnd('%'), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n <= 100) FullScreenBrightness = n;
                     else Error(lineNo, "full_screen should be off, or a brightness like 100%");
+                    return;
+                case "taskbar_space":
+                    TaskbarSpace = value.Equals("on", StringComparison.OrdinalIgnoreCase);
+                    if (!TaskbarSpace && !value.Equals("off", StringComparison.OrdinalIgnoreCase)) Error(lineNo, "taskbar_space should be on or off");
                     return;
                 case "brightness_step":
                     if (int.TryParse(value.TrimEnd('%'), out n) && n >= 1 && n <= 50) BrightnessStep = n;

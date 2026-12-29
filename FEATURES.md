@@ -75,6 +75,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Full-screen games and videos without warmth or dimming, on the monitor they're on | `Caps+B` panel (off by default) |
 | Put the other monitor to sleep / wake it | `Caps+O` |
 | Make another monitor the main display, or turn one off or on in Windows (with a 15-second undo) | tray > Displays |
+| Give the taskbar its room back when Windows forgets it and maximised windows cover it | tray > Displays (off by default) |
 | Wallpaper slideshow with a separate picture folder for each monitor | tray > Wallpaper, `Caps+Shift+W` |
 | Monitors are named Monitor 1, Monitor 2, … from left to right; a replacement monitor takes over its place's settings | automatic |
 

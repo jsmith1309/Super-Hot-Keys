@@ -231,6 +231,8 @@ These work on the monitor under the mouse pointer.
 - Do this once, and again after you move a monitor: tray > **Displays** > **Line up the monitors for the pointer**. Each monitor shows a line. Move the one on Monitor 2 until the two form one straight line (drag it, or use the wheel or the arrow keys), then press **Save**.
 - Where one monitor is taller than the other, the pointer goes to the nearest point of the shorter one.
 
+**Windows covering the taskbar?** Sometimes Windows forgets to keep room for the taskbar, often after the monitors were off, and maximised windows go over it. Turn on tray > **Displays** > **Keep windows off the taskbar**, and SuperHotKey puts that right within a few seconds, without restarting anything.
+
 **Sticky edge.** The pointer stops at the edge between the monitors, so you don't slip onto the other one when you go for a scrollbar or a close button. To cross, just keep pushing a little, or hold **Ctrl** to cross at once.
 
 - Turn it on or off: tray > **Displays** > **Sticky edge between the monitors**.
