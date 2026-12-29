@@ -9,6 +9,9 @@ namespace SuperHotKey
     {
         // ---- keyboard hook ----
         public const int WH_KEYBOARD_LL = 13;
+        public const int WH_MOUSE_LL = 14;
+        public const int WM_MOUSEMOVE = 0x0200;
+        public const int LLMHF_INJECTED = 1;
         public const uint LLKHF_EXTENDED = 0x01;
         public const uint LLKHF_INJECTED = 0x10;
         public const uint LLKHF_UP = 0x80;
@@ -386,6 +389,9 @@ namespace SuperHotKey
 
         [DllImport("user32.dll")]
         public static extern bool ClipCursor(ref RECT lpRect);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetClipCursor(out RECT lpRect);
 
         [DllImport("user32.dll", EntryPoint = "ClipCursor")]
         public static extern bool ClipCursorFree(IntPtr lpRect);

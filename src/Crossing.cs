@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+namespace SuperHotKey
+{
+    // The monitors as they stand on the desk, in millimetres, and where the pointer goes when it leaves
+    // one on the left or right. No Windows calls: tested by itself.
+    internal sealed class PointerMap
+    {
+        internal struct Screen
+        {
+            public string Name;
+            public Native.RECT At;      // pixels
+            public double PerMm;        // pixels per millimetre
+            public double Top;          // millimetres; 0 = the middle of a monitor whose level is 0, down is more
+            public double Tall { get { return (At.Bottom - At.Top) / PerMm; } }
+        }
+
+        internal readonly Screen[] Screens;
+        private int current;            // the one the pointer was on last. Hook thread only
+
+        public PointerMap(Screen[] screens)
+        {
+            Screens = screens;
+        }
+
+        // widthMm, heightMm: as the monitor reports them, so for its usual way up; 0 = unknown.
+        // level: how much higher its middle is than Monitor 1's.
+        internal static Screen Make(string name, Native.RECT at, double widthMm, double heightMm, float scale, double level)
+        {
+            Screen s = new Screen();
+            s.Name = name;
+            s.At = at;
+            int w = at.Right - at.Left, h = at.Bottom - at.Top;
+            // Standing upright?
+            if (w > h != widthMm > heightMm) { double x = widthMm; widthMm = heightMm; heightMm = x; }
+            // Not known (some projectors and TVs): what its scaling suggests.
+            s.PerMm = heightMm > 0 ? h / heightMm : 96 * scale / 25.4;
+            s.Top = -level - s.Tall / 2;
+            return s;
+        }
+
+        // Is there anything to do: does a monitor stand beside another one?
+        public bool Useful
+        {
+            get
+            {
+                foreach (Screen a in Screens)
+                    foreach (Screen b in Screens)
+                        if (a.At.Right == b.At.Left) return true;
+                return false;
+            }
+        }
+
+        private static bool Inside(Native.RECT r, int x, int y)
+        {
+            return x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom;
+        }
+
+        // By far the most movements end here.
+        public bool SameScreen(int x, int y)
+        {
+            return Inside(Screens[current].At, x, y);
+        }
+
+        // The pointer is at fromX, fromY and about to go to x, y (which can be outside all monitors).
+        // True: it leaves its monitor for one beside it, and should go to toX, toY.
+        public bool Cross(int fromX, int fromY, int x, int y, out int toX, out int toY)
+        {
+            toX = x;
+            toY = y;
+            int a = -1;
+            for (int i = 0; i < Screens.Length && a < 0; i++) if (Inside(Screens[i].At, fromX, fromY)) a = i;
+            if (a < 0) return false;
+            current = a;
+            Native.RECT r = Screens[a].At;
+            bool right = x >= r.Right;
+            if (!right && x >= r.Left) return false;    // stays, or leaves above or below: as Windows does it
+
+            // Where it meets the edge.
+            double part = right ? (double)(r.Right - 1 - fromX) / (x - fromX) : (double)(fromX - r.Left) / (fromX - x);
+            double edgeY = fromY + (y - fromY) * part, rest = (y - fromY) * (1 - part);
+            if (edgeY < r.Top || edgeY > r.Bottom - 1)
+            {
+                // It reaches the top or bottom first. With a monitor there, that's where it goes.
+                foreach (Screen s in Screens)
+                    if ((edgeY < r.Top ? s.At.Bottom == r.Top : s.At.Top == r.Bottom) && s.At.Left < r.Right && s.At.Right > r.Left) return false;
+                edgeY = Math.Max(r.Top, Math.Min(r.Bottom - 1, edgeY));
+                rest = 0;
+            }
+
+            // The monitor on that side at this height, else the nearest one.
+            double mm = Screens[a].Top + (edgeY - r.Top) / Screens[a].PerMm;
+            int b = -1;
+            double best = 0;
+            for (int i = 0; i < Screens.Length; i++)
+            {
+                if (right ? Screens[i].At.Left != r.Right : Screens[i].At.Right != r.Left) continue;
+                double off = Math.Max(0, Math.Max(Screens[i].Top - mm, mm - Screens[i].Top - Screens[i].Tall));
+                if (b >= 0 && off >= best) continue;
+                b = i;
+                best = off;
+            }
+            if (b < 0) return false;
+
+            Native.RECT t = Screens[b].At;
+            int beyond = Math.Min(right ? x - r.Right : r.Left - 1 - x, t.Right - t.Left - 1);
+            toX = right ? t.Left + beyond : t.Right - 1 - beyond;
+            toY = (int)Math.Round(t.Top + (mm - Screens[b].Top) * Screens[b].PerMm + rest);
+            toY = Math.Max(t.Top, Math.Min(t.Bottom - 1, toY));
+            current = b;
+            return true;
+        }
+
+        // For the line-up tool: the pixel on monitor b level with pixel y on monitor a.
+        internal int LevelWith(int a, int y, int b)
+        {
+            double mm = Screens[a].Top + (y - Screens[a].At.Top) / Screens[a].PerMm;
+            int to = (int)Math.Round(Screens[b].At.Top + (mm - Screens[b].Top) * Screens[b].PerMm);
+            return Math.Max(Screens[b].At.Top, Math.Min(Screens[b].At.Bottom - 1, to));
+        }
+
+        // And back: monitor b's level if its pixel yb is level with pixel ya on monitor a.
+        internal double LevelOf(int a, int ya, int b, int yb)
+        {
+            double mm = Screens[a].Top + (ya - Screens[a].At.Top) / Screens[a].PerMm;
+            return Math.Round((yb - Screens[b].At.Top) / Screens[b].PerMm - mm - Screens[b].Tall / 2, 1);
+        }
+
+        public override string ToString()
+        {
+            List<string> list = new List<string>();
+            foreach (Screen s in Screens)
+                list.Add(string.Format(CultureInfo.InvariantCulture, "{0} {1:0} x {2:0} mm, level {3:0.#}", s.Name, (s.At.Right - s.At.Left) / s.PerMm, s.Tall, -s.Top - s.Tall / 2 + 0.0));
+            return string.Join("; ", list.ToArray());
+        }
+    }
+
+    // Smooth crossing: the pointer enters the monitor beside it level with where it left, and can cross
+    // along the whole edge. The mouse hook runs on a thread of its own that does nothing else: every
+    // movement of the mouse waits for it. Apply, DisplaysChanged and Stop: UI thread.
+    internal static class Crossing
+    {
+        internal static bool TakeInjected;      // for tests, which can't move the real mouse
+
+        private static volatile PointerMap map;
+        private static Config config;
+        private static string logged;
+        private static Thread thread;
+        private static uint threadId;
+        private static bool hooked;
+        private static Native.LowLevelKeyboardProc proc;    // kept here so that the GC doesn't free it
+        private static readonly int ExtraAt = IntPtr.Size == 8 ? 24 : 20;   // dwExtraInfo in MSLLHOOKSTRUCT
+
+        public static void Apply(Config c)
+        {
+            config = c;
+            DisplaysChanged();
+        }
+
+        public static void DisplaysChanged()
+        {
+            if (config == null) return;
+            PointerMap m = config.SmoothCrossing ? Look(config) : null;
+            if (m != null && !m.Useful) m = null;
+            string now = m == null ? null : m.ToString();
+            if (now != null && now != logged) Log.Write("smooth crossing: " + now);
+            logged = now;
+            if (m == null) { Stop(); return; }
+            map = m;
+            if (thread == null) Start();
+        }
+
+        internal static PointerMap Look(Config c)
+        {
+            List<PointerMap.Screen> screens = new List<PointerMap.Screen>();
+            using (new DpiScope())
+            {
+                foreach (Display d in Displays.All())
+                {
+                    double level;
+                    c.PointerLevels.TryGetValue(d.Name, out level);
+                    int w, h;
+                    Displays.SizeOf(d.DevicePath, out w, out h);
+                    screens.Add(PointerMap.Make(d.Name, d.Bounds, w, h, d.Scale, level));
+                }
+            }
+            return screens.Count == 0 ? null : new PointerMap(screens.ToArray());
+        }
+
+        private static void Start()
+        {
+            ManualResetEvent ready = new ManualResetEvent(false);
+            thread = new Thread(delegate()
+            {
+                threadId = Native.GetCurrentThreadId();
+                proc = Callback;
+                IntPtr hook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0);
+                hooked = hook != IntPtr.Zero;
+                if (!hooked) Log.Write("smooth crossing: no mouse hook, error " + Marshal.GetLastWin32Error());
+                Native.MSG msg;
+                Native.PeekMessage(out msg, IntPtr.Zero, 0, 0, 0);  // makes the message queue, for Stop
+                ready.Set();
+                if (!hooked) return;
+                while (Native.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) { }
+                Native.UnhookWindowsHookEx(hook);
+            });
+            thread.Name = "Mouse hook";
+            thread.IsBackground = true;
+            thread.Priority = ThreadPriority.Highest;
+            thread.Start();
+            ready.WaitOne();
+            if (!hooked) thread = null;     // the next reload tries again
+        }
+
+        public static void Stop()
+        {
+            map = null;
+            if (thread == null) return;
+            Native.PostThreadMessage(threadId, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            thread.Join(2000);
+            thread = null;
+        }
+
+        // Reads only the numbers it needs: making an object for each movement would keep the GC busy.
+        internal static IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            PointerMap m = map;
+            if (nCode >= 0 && m != null && wParam.ToInt64() == Native.WM_MOUSEMOVE)
+            {
+                int x = Marshal.ReadInt32(lParam), y = Marshal.ReadInt32(lParam, 4);
+                if (!m.SameScreen(x, y) && Leaves(m, x, y, Marshal.ReadInt32(lParam, 12), Marshal.ReadIntPtr(lParam, ExtraAt).ToInt64())) return new IntPtr(1);
+            }
+            return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+        }
+
+        private static bool Leaves(PointerMap m, int x, int y, int flags, long extra)
+        {
+            // Programs (remote control, automation), pens and touch say exactly where the pointer goes.
+            if ((flags & Native.LLMHF_INJECTED) != 0 && !TakeInjected) return false;
+            if ((extra & 0xFFFFFF00) == 0xFF515700) return false;
+            // x and y are real pixels, but Windows calls the hook as if this thread knew nothing about
+            // scaling, whatever it was set to: without this, the positions below would be scaled.
+            using (new DpiScope())
+            {
+                Native.POINT from;
+                int toX, toY;
+                if (!Native.GetCursorPos(out from) || !m.Cross(from.X, from.Y, x, y, out toX, out toY)) return false;
+                // Held on its monitor, by Caps+X or a game.
+                Native.RECT clip;
+                if (Native.GetClipCursor(out clip) && (toX < clip.Left || toX >= clip.Right || toY < clip.Top || toY >= clip.Bottom)) return false;
+                return Native.SetCursorPos(toX, toY);
+            }
+        }
+    }
+}

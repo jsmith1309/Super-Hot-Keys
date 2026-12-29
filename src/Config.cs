@@ -80,6 +80,11 @@ namespace SuperHotKey
         public int FullScreenBrightness = -1;                 // for full-screen games and videos, without warmth; -1 = as always
         public readonly Dictionary<string, DisplayProfile> Profiles = new Dictionary<string, DisplayProfile>(StringComparer.OrdinalIgnoreCase);
 
+        // [pointer]
+        public bool SmoothCrossing;
+        // How much higher a monitor's middle is than Monitor 1's, in millimetres.
+        public readonly Dictionary<string, double> PointerLevels = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+
         // [app_rules]
         public readonly List<AppRule> AppRules = new List<AppRule>();
 
@@ -189,9 +194,9 @@ namespace SuperHotKey
                         else if (c.FindList(currentList.Name) != null) { c.Error(lineNo, string.Format("there is already a list called '{0}'", currentList.Name)); section = "skip"; }
                         else c.Lists.Add(currentList);
                     }
-                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks" && section != "app_rules")
+                    else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks" && section != "app_rules" && section != "pointer")
                     {
-                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: Monitor 1], [app_rules], [wallpaper] or [eye_breaks])", raw));
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: Monitor 1], [pointer], [app_rules], [wallpaper] or [eye_breaks])", raw));
                         section = "skip";
                     }
                     continue;
@@ -206,6 +211,7 @@ namespace SuperHotKey
                 else if (section == "wallpaper") c.ParseWallpaper(lineNo, line);
                 else if (section == "eye_breaks") c.ParseBreaks(lineNo, line);
                 else if (section == "app_rules") c.ParseAppRule(lineNo, line);
+                else if (section == "pointer") c.ParsePointer(lineNo, line);
                 else if (section == "skip") { }
                 else c.Error(lineNo, "line is outside a [section]");
             }
@@ -251,6 +257,23 @@ namespace SuperHotKey
             if (p.Length != 2 || !int.TryParse(p[0], out h) || !int.TryParse(p[1], out m)) return -1;
             if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
             return h * 60 + m;
+        }
+
+        private void ParsePointer(int lineNo, string line)
+        {
+            string name, value;
+            if (!NameValue(line, out name, out value)) { Error(lineNo, "expected name = value"); return; }
+            if (name.Equals("smooth_crossing", StringComparison.OrdinalIgnoreCase))
+            {
+                SmoothCrossing = value.Equals("on", StringComparison.OrdinalIgnoreCase);
+                if (!SmoothCrossing && !value.Equals("off", StringComparison.OrdinalIgnoreCase)) Error(lineNo, "smooth_crossing should be on or off");
+                return;
+            }
+            if (!IsMonitorName(name)) { Error(lineNo, string.Format("unknown setting '{0}'", name)); return; }
+            string number = value.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? value.Substring(0, value.Length - 2).Trim() : value;
+            double mm;
+            if (double.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out mm) && Math.Abs(mm) <= 2000) PointerLevels[name] = mm;
+            else Error(lineNo, "expected how much higher this monitor's middle is than Monitor 1's, like 35 mm or -20 mm");
         }
 
         private void ParseDisplay(int lineNo, string line)

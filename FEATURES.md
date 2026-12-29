@@ -59,6 +59,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Feature | Default shortcut |
 |---|---|
 | Jump the pointer to the other monitor | `Caps+Space` |
+| Smooth crossing: the pointer enters the other monitor level with where it left, with no dead ends along the edge | tray > Displays (off by default) |
 | Keep the pointer on one monitor (again: free it) | `Caps+X` |
 | Dim the monitor you're not using (follows the pointer; not while a game or video is full screen there) | `Caps+I` |
 | Choose how much darker, 0–100% in steps of 5% | `Caps+B` panel |

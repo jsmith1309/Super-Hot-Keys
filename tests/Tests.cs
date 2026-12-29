@@ -36,6 +36,7 @@ namespace SuperHotKey.Tests
             Run("snap slots", SnapSlots);
             Run("app rules", AppRuleTests);
             Run("window layouts", LayoutTests);
+            Run("smooth crossing", CrossingTests);
             Run("sleep and screens off", PowerTests);
             Run("full-screen games and videos", FullScreenTests);
             Run("dimming the other monitor", DimTests);
@@ -521,6 +522,91 @@ namespace SuperHotKey.Tests
                 Power.KeysHeld = oldKeys; Power.Clock = oldClock; Power.LastInput = oldInput; Power.LastKey = oldKey; Power.Pointer = oldPointer;
                 Power.TurnOff = oldOff; Power.Suspend = oldSuspend; Power.SetState = oldState;
             }
+        }
+
+        private static string Go(PointerMap m, int fromX, int fromY, int x, int y)
+        {
+            int toX, toY;
+            return m.Cross(fromX, fromY, x, y, out toX, out toY) ? toX + "," + toY : "-";
+        }
+
+        private static void CrossingTests()
+        {
+            // A wide 27" monitor at 4K, and beside it the same size, upright, at 1080 x 1920.
+            PointerMap.Screen wide = PointerMap.Make("Monitor 1", Rect(0, 0, 3840, 2160), 600, 340, 1.5f, 0);
+            Func<double, PointerMap> pair = delegate(double level) { return new PointerMap(new[] { wide, PointerMap.Make("Monitor 2", Rect(3840, 0, 4920, 1920), 600, 340, 1, level) }); };
+            PointerMap m = pair(0);
+            Eq("Monitor 1 604 x 340 mm, level 0; Monitor 2 338 x 600 mm, level 0", m.ToString(), "sizes; the upright one is turned");
+            Eq("3840,960", Go(m, 3839, 1080, 3840, 1080), "middle to middle");
+            Eq("3839,1080", Go(m, 3840, 960, 3839, 960), "and back");
+            Eq("3840,416", Go(m, 3839, 0, 3840, 0), "Monitor 1's top is 130 mm below Monitor 2's");
+            Eq("3845,1503", Go(m, 3839, 2159, 3845, 2159), "the bottom strip leads somewhere now");
+            Eq("3839,0", Go(m, 3840, 100, 3839, 100), "above Monitor 1: to its top");
+            Eq("3839,2159", Go(m, 3840, 1900, 3839, 1900), "below it: to its bottom");
+            Eq("3851,971", Go(m, 3830, 1070, 3851, 1091), "a slanted movement goes on");
+            Eq("3840,1503", Go(m, 3800, 2150, 3840, 2300), "past the bottom corner");
+            Eq("-", Go(m, 100, 100, 3839, 50), "stays on the monitor");
+            Eq("-", Go(m, 0, 100, -5, 100), "nothing on the left");
+            Eq("-", Go(m, 100, 5, 100, -5), "nothing above");
+            Eq("-", Go(m, 9000, 100, 9001, 100), "pointer on no monitor");
+            Eq("4919,960", Go(m, 3839, 1080, 99999, 1080), "a very fast movement stays on the screen");
+            True(!m.SameScreen(100, 100) && m.SameScreen(4000, 100), "knows which monitor it's on");
+
+            // Every pixel of the edge crosses, and comes back to where it was (Monitor 2's pixels are twice the size).
+            int worst = 0;
+            for (int y = 0; y < 2160; y++)
+            {
+                int toX, toY, backX, backY;
+                if (!m.Cross(3839, y, 3840, y, out toX, out toY) || !m.Cross(toX, toY, 3839, toY, out backX, out backY)) { worst = 9999; break; }
+                worst = Math.Max(worst, Math.Abs(backY - y));
+            }
+            True(worst <= 1, "there and back along the whole edge, off by " + worst);
+
+            Eq("3840,1120", Go(pair(50), 3839, 1080, 3840, 1080), "Monitor 2 stands 50 mm higher: further down on it");
+            Eq("3840,800", Go(pair(-50), 3839, 1080, 3840, 1080), "50 mm lower: further up");
+
+            // The line-up tool's sums, there and back.
+            foreach (double level in new[] { 0, 35.5, -80 })
+            {
+                PointerMap p = pair(level);
+                Eq(level, p.LevelOf(0, 1080, 1, p.LevelWith(0, 1080, 1)), "level " + level, 0.2);
+            }
+
+            // Monitors above each other are left to Windows; two beside one: the one at that height.
+            PointerMap.Screen a = PointerMap.Make("Monitor 1", Rect(0, 0, 1000, 1000), 300, 300, 1, 0), below = PointerMap.Make("Monitor 2", Rect(0, 1000, 1000, 2000), 300, 300, 1, 0);
+            PointerMap stack = new PointerMap(new[] { a, below });
+            True(!stack.Useful && m.Useful, "useful only side by side");
+            Eq("-", Go(stack, 500, 999, 500, 1003), "down: left to Windows");
+            PointerMap three = new PointerMap(new[] { a, PointerMap.Make("Monitor 2", Rect(1000, 0, 2000, 500), 300, 150, 1, 75), PointerMap.Make("Monitor 3", Rect(1000, 500, 2000, 1000), 300, 150, 1, -75) });
+            Eq("1000,100 1000,900", Go(three, 999, 100, 1000, 100) + " " + Go(three, 999, 900, 1000, 900), "two on the right");
+            Eq("-", Go(three, 1500, 499, 1500, 505), "between those two: left to Windows");
+            PointerMap.Screen unknown = PointerMap.Make("Monitor 1", Rect(0, 0, 1920, 1080), 0, 0, 1, 0);
+            True(Math.Abs(unknown.Tall - 285.75) < 0.01, "size unknown: from its scaling");
+
+            // The size in the monitor's own data.
+            byte[] edid = new byte[128];
+            int w, h;
+            Displays.EdidSize(edid, out w, out h);
+            Eq("0 0", w + " " + h, "no size");
+            edid[21] = 60; edid[22] = 34; edid[66] = 85; edid[67] = 80; edid[68] = 0x21;
+            Displays.EdidSize(edid, out w, out h);
+            Eq("597 336", w + " " + h, "in millimetres");
+            edid[66] = 160; edid[67] = 90; edid[68] = 0;
+            Displays.EdidSize(edid, out w, out h);
+            Eq("600 340", w + " " + h, "nonsense there: the centimetres");
+            Displays.EdidSize(null, out w, out h);
+            Eq("0 0", w + " " + h, "no data");
+
+            // Settings.
+            Config c = Config.Parse("[pointer]\nsmooth_crossing = on ; yes\nMonitor 2 = -35.5 mm\nmonitor 3 = 12\n");
+            True(c.Errors.Count == 0 && c.SmoothCrossing && c.PointerLevels["Monitor 2"] == -35.5 && c.PointerLevels["Monitor 3"] == 12, "[pointer] is read");
+            True(!new Config().SmoothCrossing, "off by default");
+            Eq(4, Config.Parse("[pointer]\nsmooth_crossing = maybe\nMonitor 2 = high\nMonitor 2 = 5000 mm\nspeed = 3\n").Errors.Count, "mistakes are reported");
+        }
+
+        private static void Eq(double expected, double actual, string what, double tolerance)
+        {
+            True(Math.Abs(expected - actual) <= tolerance, what + ": " + actual);
         }
 
         private static LayoutWindow Win(string app, long handle, uint pid, string title)

@@ -204,6 +204,21 @@ namespace SuperHotKey
             Notify(on ? "Eye breaks: on (" + EyeBreaks.Status() + ")" : "Eye breaks: off");
         }
 
+        private void ToggleCrossing()
+        {
+            bool on = !Settings.SmoothCrossing;
+            if (!SaveSetting("pointer", "smooth_crossing", on ? "on" : "off")) return;
+            LoadSettings(true);
+            Notify(on ? "Smooth pointer crossing: on" : "Smooth pointer crossing: off");
+        }
+
+        private void SaveLevel(string monitor, double mm)
+        {
+            if (!SaveSetting("pointer", monitor, mm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " mm") || !SaveSetting("pointer", "smooth_crossing", "on")) return;
+            LoadSettings(true);
+            Notify("Saved. The pointer now crosses level");
+        }
+
         // Writes one setting into keys.ini (Reload to use it). False, with a message, if the file
         // can't be changed.
         public static bool SaveSetting(string section, string name, string value)
@@ -239,7 +254,7 @@ namespace SuperHotKey
         {
             // Monitors were added, removed or rearranged: old monitor handles are invalid.
             MonitorControl.Forget();
-            Ui(delegate { scheduler.DisplaysChanged(); WindowTools.DisplaysChanged(); });
+            Ui(delegate { LineUp.Close(); scheduler.DisplaysChanged(); WindowTools.DisplaysChanged(); Crossing.DisplaysChanged(); });
         }
 
         private void BuildDisplaysMenu()
@@ -255,6 +270,14 @@ namespace SuperHotKey
             ToolStripMenuItem sleep = new ToolStripMenuItem("Other monitor to sleep / wake" + KeysFor("monitor_power"), null, delegate { DisplayActions.TogglePowerOther(); });
             sleep.Enabled = on > 1;
             displaysMenu.DropDownItems.Add(sleep);
+            displaysMenu.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripMenuItem cross = new ToolStripMenuItem("Smooth pointer crossing", null, delegate { ToggleCrossing(); });
+            cross.Checked = Settings.SmoothCrossing;
+            cross.Enabled = on > 1 || Settings.SmoothCrossing;
+            displaysMenu.DropDownItems.Add(cross);
+            ToolStripMenuItem line = new ToolStripMenuItem("Line up the monitors for the pointer\u2026", null, delegate { LineUp.Show(Settings, SaveLevel); });
+            line.Enabled = on > 1;
+            displaysMenu.DropDownItems.Add(line);
             List<KeyValuePair<string, Action>> choices = DisplayLayout.Choices();
             if (choices.Count > 0) displaysMenu.DropDownItems.Add(new ToolStripSeparator());
             foreach (KeyValuePair<string, Action> c in choices)
@@ -433,6 +456,7 @@ namespace SuperHotKey
             Wallpaper.Apply(c);
             EyeBreaks.Apply(c);
             AppRules.Apply(c);
+            Crossing.Apply(c);
             RebuildList();
             ResetLockGuard();
             EnforceLocks();
@@ -740,6 +764,8 @@ namespace SuperHotKey
             DimOverlay.Stop();
             EyeBreaks.Stop();
             AppRules.Stop();
+            Crossing.Stop();
+            LineUp.Close();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             lockTimer.Stop();
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;

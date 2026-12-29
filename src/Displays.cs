@@ -215,27 +215,50 @@ namespace SuperHotKey
             {
                 if (modelCache.TryGetValue(devicePath, out model)) return model;
             }
-            model = null;
-            // \\?\DISPLAY#ABC0000#5&2a1bd8c&0&UID4353#{guid}
             string[] parts = devicePath.Split('#');
-            if (parts.Length >= 3)
-            {
-                try
-                {
-                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                        @"SYSTEM\CurrentControlSet\Enum\DISPLAY\" + parts[1] + @"\" + parts[2] + @"\Device Parameters"))
-                    {
-                        byte[] edid = k == null ? null : k.GetValue("EDID") as byte[];
-                        model = EdidName(edid) ?? parts[1];
-                    }
-                }
-                catch (Exception)
-                {
-                    model = parts[1];
-                }
-            }
+            model = parts.Length >= 3 ? EdidName(EdidOf(devicePath)) ?? parts[1] : null;
             lock (modelCache) modelCache[devicePath] = model;
             return model;
+        }
+
+        // What the monitor told Windows about itself, or null.
+        private static byte[] EdidOf(string devicePath)
+        {
+            // \\?\DISPLAY#ABC0000#5&2a1bd8c&0&UID4353#{guid}
+            string[] parts = (devicePath ?? "").Split('#');
+            if (parts.Length < 3) return null;
+            try
+            {
+                using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Enum\DISPLAY\" + parts[1] + @"\" + parts[2] + @"\Device Parameters"))
+                {
+                    return k == null ? null : k.GetValue("EDID") as byte[];
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        // The picture's size in millimetres, for the monitor's usual way up; 0 if it doesn't say.
+        public static void SizeOf(string devicePath, out int width, out int height)
+        {
+            EdidSize(EdidOf(devicePath), out width, out height);
+        }
+
+        internal static void EdidSize(byte[] edid, out int width, out int height)
+        {
+            width = height = 0;
+            if (edid == null || edid.Length < 128) return;
+            int cmWide = edid[21] * 10, cmTall = edid[22] * 10;
+            if (cmWide == 0 || cmTall == 0) return;     // a projector, or only a ratio
+            // The first timing has it in millimetres, but some monitors have nonsense there.
+            width = edid[66] | (edid[68] >> 4) << 8;
+            height = edid[67] | (edid[68] & 15) << 8;
+            if (Math.Abs(width - cmWide) <= 15 && Math.Abs(height - cmTall) <= 15) return;
+            width = cmWide;
+            height = cmTall;
         }
 
         // The "monitor name" descriptor (tag 0xFC) of an EDID block, or null.

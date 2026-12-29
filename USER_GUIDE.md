@@ -224,6 +224,12 @@ These work on the monitor under the mouse pointer.
 | Caps+X | Keeps the pointer on this monitor (handy for games or full-screen charts). Press again to free it. |
 | Caps+P | Screenshot of this monitor: copied, and saved to `Pictures\Screenshots` |
 
+**Smooth pointer crossing.** Windows only looks at pixels, so between two different monitors the pointer jumps up or down, and part of the edge can be a dead end. SuperHotKey uses the monitors' real sizes: the pointer comes in level with where it left, along the whole edge.
+
+- Turn it on or off: tray > **Displays** > **Smooth pointer crossing**.
+- Do this once, and again after you move a monitor: tray > **Displays** > **Line up the monitors for the pointer**. Each monitor shows a line. Move the one on Monitor 2 until the two form one straight line (drag it, or use the wheel or the arrow keys), then press **Save**.
+- Where one monitor is taller than the other, the pointer goes to the nearest point of the shorter one.
+
 Windows keep their relative size and position when moved between monitors, even between a landscape and a portrait one, and maximised windows stay maximised.
 
 ---
