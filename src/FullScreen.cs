@@ -41,6 +41,13 @@ namespace SuperHotKey
             return found;
         }
 
+        public static bool Is(IntPtr hwnd, Display d)
+        {
+            Native.RECT r;
+            if (Native.DwmGetWindowRect(hwnd, Native.DWMWA_EXTENDED_FRAME_BOUNDS, out r, 16) != 0) Native.GetWindowRect(hwnd, out r);
+            return Covers(r, d.Bounds) && IsFullScreen(hwnd);
+        }
+
         // 2 pixels: rounding, for programs that Windows scales.
         internal static bool Covers(Native.RECT window, Native.RECT monitor)
         {

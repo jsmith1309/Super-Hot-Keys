@@ -33,6 +33,8 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+8` / `9` | Centred at 60% / whole screen |
 | `CapsLock+0` | Back to its size and place before snapping |
 | `CapsLock+Shift+1` to `4` | Quarters: top left, top right, bottom left, bottom right (upright: four strips, top to bottom) |
+| `CapsLock+Shift+F1` / `F2` / `F3` | Save where all open windows are, as layout 1, 2 or 3 |
+| `CapsLock+F1` / `F2` / `F3` | Put the open windows back as saved in layout 1, 2 or 3 |
 | `CapsLock+A` | Keep awake: on/off |
 | `CapsLock+A+H` / `+1` / `+2` | Keep awake for 30 min / 1 h / 2 h (hold CapsLock and A, then tap H, 1 or 2) |
 | `CapsLock+Shift+V` | Paste the clipboard with any mix of changes: tick options (click, or press the underlined letter; the menu stays open), then **Paste** (P). Options: trimmed, one line, remove hard returns, remove blank lines; one case (UPPER, lower, Title, Sentence); bullet or numbered list. They're applied in that order, the top line previews the result, and your ticks are remembered |
@@ -93,6 +95,7 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
 | `sleep`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
 | `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen. Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
+| `layout` | the name of a layout to put back, or `save` and a name to save one | `layout 1`, `layout save work` |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
 | `keep_awake` | nothing (on/off), or minutes | `keep_awake 30` |
 | `paste_menu`, `window_hopper`, `monitor_windows`, `rescue_windows`, `minimize_monitor`, `jump_pointer`, `lock_pointer` | none | |
@@ -183,6 +186,17 @@ mspaint = monitor 1 half 1      ; left half of Monitor 1
 - If that monitor is off, the window stays where it opens. Windows of programs that run as administrator can't be moved, unless SuperHotKey does too.
 - Each placed window is noted in `SuperHotKey.log`.
 
+### Window layouts
+
+`layout save 1` remembers every open window: its monitor, size and position, whether it's maximised or minimised, and which one is in front. `layout 1` puts them back.
+
+- **Only open windows are moved.** Nothing is started; the message names the apps that aren't open. Windows that weren't in the layout stay where they are.
+- **Which window is which:** the same window if it's still open; after a restart, a window of the same app with the same title, else the app's next window.
+- If the resolution or the taskbar has changed, positions are kept in proportion. Windows of a monitor that's off stay where they are.
+- `CapsLock+0` puts a single window back where it was before.
+- Something that's full screen is neither saved nor moved. Windows of programs that run as administrator can't be moved.
+- Saving again under the same name replaces the layout. They are kept in `window-layouts.ini` next to the program, with fingerprints of the window titles, not the titles.
+
 ### Eye breaks
 
 Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance (moved here from Desktop Clock, with the same settings).
@@ -263,6 +277,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+S` / `Shift+S` swap windows between the 4K and the portrait screen at sensible sizes; maximised windows stay maximised.
 - [ ] `CapsLock+D` empties the monitor under the pointer; pressing again brings the windows back.
 - [ ] With rules in `[app_rules]`: each app opens in its place, also when it was last closed maximised or on the other monitor; a dialog, a small pop-up and a dragged-out tab stay where they are; `CapsLock+0` puts the window back.
+- [ ] `CapsLock+Shift+F1` saves, then move, maximise and minimise some windows: `CapsLock+F1` puts them all back, the same one in front. Also after restarting SuperHotKey and one of the apps; a closed app is named and not started.
 - [ ] `CapsLock+Space` jumps the pointer across; `CapsLock+X` keeps it on one monitor until pressed again (also after switching windows).
 - [ ] `CapsLock+P` copies the monitor under the pointer and saves a PNG in Pictures\Screenshots.
 - [ ] `CapsLock+=` / `CapsLock+-` change the brightness of the monitor under the pointer (try both monitors); with Shift, both together.

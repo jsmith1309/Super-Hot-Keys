@@ -181,6 +181,17 @@ Each shortcut puts the active window in part of the monitor it's on. A wide moni
 - In the tray icon's shortcut list, these are together under *Snap the window to part of its monitor*.
 - For a position of your own, see the `snap` lines in `keys.ini`: `snap 10 0 80 100` starts 10% from the left and 0% from the top, 80% wide and 100% tall.
 
+**Window layouts: save where everything is, and put it back**
+
+Arrange your windows the way you like them and press **Caps+Shift+F1** to save that as layout 1. Later, **Caps+F1** puts them all back: after a restart, after a game changed the resolution, or just when things got messy. F2 and F3 hold two more layouts, for example one for work and one for the evening.
+
+- Only windows that are open are moved. Nothing is started; the message tells you which apps weren't open.
+- Windows you opened since then stay where they are.
+- Minimised windows are minimised again, and the window that was in front comes to the front.
+- **Caps+0** puts one window back where it was before. Saving again replaces the layout.
+- If an app has several windows and was restarted, SuperHotKey goes by their titles. If those have changed, two windows of the same app may swap places.
+- In the tray icon's shortcut list, these are together under *Window layouts*.
+
 **App rules: an app always opens in the same place**
 
 Tell SuperHotKey once where an app belongs, and its windows go there each time they open. No shortcut needed. Write one line per app in the `[app_rules]` section of `keys.ini`, then choose **Reload settings** from the tray icon:

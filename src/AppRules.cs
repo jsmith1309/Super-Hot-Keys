@@ -208,11 +208,10 @@ namespace SuperHotKey
             return WindowTools.IsNormalWindow(hwnd) && (Native.GetWindowLong(hwnd, Native.GWL_STYLE) & Native.WS_THICKFRAME) != 0;
         }
 
-        // Moving a window waits for its program, and one that's starting can be busy for seconds.
+        // A program that's starting can be busy for seconds: then try again later.
         private static bool Answers(IntPtr hwnd)
         {
-            IntPtr result;
-            return Native.SendMessageTimeout(hwnd, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero, Native.SMTO_ABORTIFHUNG, 20, out result) != IntPtr.Zero;
+            return WindowTools.Answers(hwnd, 20);
         }
 
         // Either button: they can be swapped.

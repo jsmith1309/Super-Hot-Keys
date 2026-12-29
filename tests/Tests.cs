@@ -35,6 +35,7 @@ namespace SuperHotKey.Tests
             Run("keys held and missed", HeldKeys);
             Run("snap slots", SnapSlots);
             Run("app rules", AppRuleTests);
+            Run("window layouts", LayoutTests);
             Run("full-screen games and videos", FullScreenTests);
             Run("dimming the other monitor", DimTests);
             Run("text templates", Templates);
@@ -205,6 +206,7 @@ namespace SuperHotKey.Tests
             True(c.Bindings.Exists(delegate(Binding b) { return b.Combo == "Caps+Shift+V" && b.Action == "paste_menu"; }), "keys.ini: paste menu");
             Eq(0xF59E0B, c.TopmostBorder, "keys.ini: border colour");
             Eq(14, c.Bindings.FindAll(delegate(Binding b) { return b.Action == "snap"; }).Count, "keys.ini: snap positions");
+            Eq(6, c.Bindings.FindAll(delegate(Binding b) { return b.Action == "layout"; }).Count, "keys.ini: window layouts");
             True(c.BreakEveryMinutes >= 1 && c.BreakLengthSeconds >= 5 && c.BreakMessage.Length > 0, "keys.ini: eye-break settings read");
         }
 
@@ -429,6 +431,66 @@ namespace SuperHotKey.Tests
             if (s == null) return "none";
             Native.RECT r = s.In(work);
             return string.Format("{0},{1} {2}x{3}", r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        private static LayoutWindow Win(string app, long handle, uint pid, string title)
+        {
+            LayoutWindow w = new LayoutWindow();
+            w.App = app; w.Handle = handle; w.Pid = pid; w.Title = title; w.Monitor = 1;
+            return w;
+        }
+
+        private static string Matched(List<LayoutWindow> saved, params LayoutWindow[] open)
+        {
+            return string.Join(" ", Array.ConvertAll(WindowLayouts.Match(saved, new List<LayoutWindow>(open)), delegate(int i) { return i.ToString(); }));
+        }
+
+        private static void LayoutTests()
+        {
+            // The shortcuts.
+            Config c = Config.Parse("[keys]\nCaps+F1 = layout 1 ; Put back\nCaps+Shift+F1 = layout save 1 ; Save\nCaps+F2 = layout  My  Work\n");
+            Eq(0, c.Errors.Count, "layout lines");
+            Eq("[False, 1] [True, 1] [False, my work]", string.Join(" ", c.Bindings.ConvertAll(delegate(Binding b) { return b.Data.ToString(); }).ToArray()), "put back, save, a name");
+            foreach (string bad in new[] { "", "save", "a]b" })
+                Eq(1, Config.Parse("[keys]\nCaps+F1 = layout " + bad + "\n").Errors.Count, "reported: layout " + bad);
+
+            // Which open window is which.
+            List<LayoutWindow> saved = new List<LayoutWindow> { Win("word", 1, 10, "a"), Win("word", 2, 10, "b"), Win("mail", 3, 11, "m") };
+            Eq("1 0 2", Matched(saved, Win("word", 2, 10, "a"), Win("word", 1, 10, "b"), Win("mail", 3, 11, "x")), "still open: the very same ones, whatever their titles");
+            Eq("1 0 -1", Matched(saved, Win("word", 7, 20, "b"), Win("word", 8, 20, "a")), "restarted: by title; one app closed");
+            Eq("1 0 -1", Matched(saved, Win("word", 7, 20, "b"), Win("word", 8, 20, "new")), "one title changed: it gets the window that's left");
+            Eq("0 -1 -1", Matched(saved, Win("word", 7, 20, "new")), "fewer windows than saved");
+            Eq("0 1 -1", Matched(saved, Win("word", 7, 20, "x"), Win("word", 8, 20, "y"), Win("word", 9, 20, "z")), "more windows than saved");
+            Eq("-1 -1 -1", Matched(saved, Win("other", 1, 10, "a")), "a reused window handle of another app");
+            Eq("-1 -1 -1", Matched(saved), "nothing open");
+
+            // The file: written and read back.
+            LayoutWindow half = Win("notepad", 123456789012, 42, "0a1b");
+            half.At = Rect(-7, 0, 1920, 2088); half.Width = 3840; half.Height = 2088; half.Slot = "half 1"; half.Active = true;
+            LayoutWindow max = Win("some app 2", 5, 6, "ff"); max.Maximized = true; max.Monitor = 2;
+            LayoutWindow min = Win("mail", 7, 8, "ee"); min.Minimized = true;
+            Dictionary<string, List<LayoutWindow>> all = new Dictionary<string, List<LayoutWindow>>();
+            all["1"] = new List<LayoutWindow> { half, max, min };
+            all["my work"] = new List<LayoutWindow> { max };
+            string text = WindowLayouts.Format(all);
+            Dictionary<string, List<LayoutWindow>> read = WindowLayouts.Parse(text);
+            Eq(text, WindowLayouts.Format(read), "written and read back");
+            Eq("notepad -7 1920 3840 half 1 True", string.Join(" ", new object[] { read["1"][0].App, read["1"][0].At.Left, read["1"][0].At.Right, read["1"][0].Width, read["1"][0].Slot, read["1"][0].Active }), "a window");
+            Eq(1, read["MY WORK"].Count, "names without regard to case");
+            Eq(1, WindowLayouts.Parse("junk\na = monitor 1; maximised\n[1]\na = monitor 1; maximised\nb = monitor 1\nc = monitor x; maximised\nd = monitor 1; at 1 2 3 of 4 5\ne = monitor 1; at 5 5 1 1 of 10 10\nf = monitor 1; at 0 0 5 5 of 0 0\ng\n")["1"].Count, "damaged lines are left out");
+            string print = WindowLayouts.Fingerprint("Private title");
+            True(print.Length == 12 && print == WindowLayouts.Fingerprint("Private title") && print != WindowLayouts.Fingerprint("Private titlE"), "fingerprint of a title");
+
+            // Places: the same to the pixel, or in proportion.
+            Native.RECT work = Rect(3840, 0, 4920, 1872);
+            Eq("3851,13 4848,1501", Corners(SnapSlot.Exact(Rect(11, 13, 1008, 1501), 1080, 1872).In(work)), "same area: the same pixels");
+            Eq("3840,0 4380,1872", Corners(SnapSlot.Exact(Rect(0, 0, 1920, 2160), 3840, 2160).In(work)), "other size: in proportion");
+            Eq("two_thirds 1", SnapSlot.Parse(" Two_Thirds   1 ").Text, "a slot knows its text");
+        }
+
+        private static string Corners(Native.RECT r)
+        {
+            return r.Left + "," + r.Top + " " + r.Right + "," + r.Bottom;
         }
 
         private static void AppRuleTests()

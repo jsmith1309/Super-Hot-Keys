@@ -16,11 +16,29 @@ namespace SuperHotKey
         private string shape;
         private int part;        // from 0
         private int[] percent;   // left, top, width, height, for a place of your own
+        private double[] exact;  // left, top, right, bottom as fractions, for a saved layout
+
+        public string Text;      // as in keys.ini; null for a saved layout
 
         public bool Full { get { return shape == "full"; } }
 
+        // The same place again: to the pixel, or in proportion if the usable area has changed since.
+        public static SnapSlot Exact(Native.RECT at, int width, int height)
+        {
+            SnapSlot s = new SnapSlot();
+            s.exact = new[] { (double)at.Left / width, (double)at.Top / height, (double)at.Right / width, (double)at.Bottom / height };
+            return s;
+        }
+
         // Null if the text isn't a slot.
         public static SnapSlot Parse(string text)
+        {
+            SnapSlot s = Read(text);
+            if (s != null) s.Text = string.Join(" ", text.ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries));
+            return s;
+        }
+
+        private static SnapSlot Read(string text)
         {
             string[] words = text.ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
             int[] numbers = new int[words.Length];
@@ -52,6 +70,7 @@ namespace SuperHotKey
         // Where it is on a monitor, given the monitor's area without the taskbar.
         public Native.RECT In(Native.RECT work)
         {
+            if (exact != null) return Area(work, exact[0], exact[1], exact[2], exact[3]);
             if (percent != null)
                 return Area(work, percent[0] / 100.0, percent[1] / 100.0, (percent[0] + percent[2]) / 100.0, (percent[1] + percent[3]) / 100.0);
 
@@ -122,7 +141,7 @@ namespace SuperHotKey
         public static bool MoveTo(IntPtr hwnd, Display dst)
         {
             Snapped s = Find(hwnd);
-            return s != null && !Native.IsZoomed(hwnd) && StillThere(hwnd, s) && !Native.IsHungAppWindow(hwnd) && Put(hwnd, s.Slot, dst);
+            return s != null && s.Slot.Text != null && !Native.IsZoomed(hwnd) && StillThere(hwnd, s) && !Native.IsHungAppWindow(hwnd) && Put(hwnd, s.Slot, dst);
         }
 
         // The slot it was last put in; null = none.
@@ -301,6 +320,14 @@ namespace SuperHotKey
                 r.Bottom = to.Top + (int)Math.Round((r.Bottom - from.Top) * scale);
                 return r;
             }
+        }
+
+        // The part of the window you can see. Call inside a DpiScope.
+        internal static Native.RECT FrameOf(IntPtr hwnd)
+        {
+            Native.RECT window, frame;
+            Measure(hwnd, out window, out frame);
+            return frame;
         }
 
         // The window, and the part of it you can see (without the invisible resize border).

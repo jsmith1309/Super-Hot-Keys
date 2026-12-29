@@ -560,21 +560,23 @@ namespace SuperHotKey
             if (map != null)
             {
                 Config c = map.Config;
-                ToolStripMenuItem snap = null;
+                Dictionary<string, ToolStripMenuItem> groups = new Dictionary<string, ToolStripMenuItem>();
                 foreach (Binding b in c.Bindings)
                 {
                     string combo = b.Combo;
                     if (b == map.CapsTap) combo = "CapsLock (tap)";
-                    if (b.Action == "snap")
+                    if (b.Action == "snap" || b.Action == "layout")
                     {
-                        // In a submenu: there are many, and the list has to fit on the screen.
-                        if (snap == null)
+                        // In submenus: there are many, and the list has to fit on the screen.
+                        ToolStripMenuItem group;
+                        if (!groups.TryGetValue(b.Action, out group))
                         {
-                            snap = new ToolStripMenuItem("Snap the window to part of its monitor");
-                            ((ToolStripDropDownMenu)snap.DropDown).ShowImageMargin = false;
-                            listMenu.Items.Add(snap);
+                            group = new ToolStripMenuItem(b.Action == "snap" ? "Snap the window to part of its monitor" : "Window layouts: save and put back");
+                            ((ToolStripDropDownMenu)group.DropDown).ShowImageMargin = false;
+                            listMenu.Items.Add(group);
+                            groups[b.Action] = group;
                         }
-                        snap.DropDownItems.Add(Row(b.Description, combo));
+                        group.DropDownItems.Add(Row(b.Description, combo));
                         continue;
                     }
                     AddRow(b.Description, combo);

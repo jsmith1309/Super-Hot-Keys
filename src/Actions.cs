@@ -226,6 +226,29 @@ namespace SuperHotKey
                 return b.Data == null ? SnapSlot.Expected : null;
             };
 
+            // layout NAME: puts the open windows back as saved. layout save NAME: saves them.
+            d = Register("layout", "layout [save] NAME  (put the open windows back where they were in layout NAME; save = remember where they are now)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                KeyValuePair<bool, string> l = (KeyValuePair<bool, string>)b.Data;
+                h.Ui(delegate
+                {
+                    if (l.Key) { WindowLayouts.Save(l.Value); return; }
+                    Binding save = h.Settings.Bindings.Find(delegate(Binding x) { return x.Action == "layout" && x.Data.Equals(new KeyValuePair<bool, string>(true, l.Value)); });
+                    WindowLayouts.Restore(l.Value, save == null ? null : save.Combo);
+                });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                string[] words = b.Args.ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                bool save = words.Length > 0 && words[0] == "save";
+                string name = string.Join(" ", words, save ? 1 : 0, words.Length - (save ? 1 : 0));
+                if (name.Length == 0) return "missing layout name, e.g. layout 1 or layout save 1";
+                if (name.IndexOfAny(new[] { '[', ']' }) >= 0) return "a layout name can't have [ or ]";
+                b.Data = new KeyValuePair<bool, string>(save, name);
+                return null;
+            };
+
             // show_list NAME: shows the [list: NAME] section of keys.ini at the mouse pointer.
             d = Register("show_list", "show_list NAME  (show the [list: NAME] section, e.g. a keyboard's Fn keys)", delegate(IHost h, Binding b, Phase p)
             {

@@ -157,6 +157,13 @@ namespace SuperHotKey
             return true;
         }
 
+        // Moving a window waits for its program, so ask first whether it's listening.
+        internal static bool Answers(IntPtr hwnd, uint ms)
+        {
+            IntPtr result;
+            return Native.SendMessageTimeout(hwnd, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero, Native.SMTO_ABORTIFHUNG, ms, out result) != IntPtr.Zero;
+        }
+
         // The desktop and the taskbar must not be made topmost or moved.
         internal static bool IsShellWindow(IntPtr hwnd)
         {
