@@ -7,6 +7,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 - **Left-click** the tray icon (a blue **S**) for the list of every shortcut.
 - **Right-click** it for: Show shortcuts, your reference lists (e.g. Fn keys Shortcuts), Pause, Keep awake, **Start with Windows**, Eye breaks, Take an eye break now, Displays, Wallpaper, Open settings, Reload settings, Exit.
 - **Start with Windows** (a tick in that menu) puts a `SuperHotKey.lnk` shortcut in your Startup folder, so SuperHotKey starts when you log on, with your normal rights. Untick it to remove the shortcut. If you move the exe, untick and tick it again to update the shortcut.
+- **Privacy:** SuperHotKey never records the sequence of the keys you press. All counting of keys is off by default. See [Privacy: what is recorded](#privacy-what-is-recorded).
 - The icon turns **grey** while paused, and gets an **amber dot** while keep-awake is on.
 
 ## Shortcuts (as shipped)
@@ -44,6 +45,8 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+Shift+V` | Paste the clipboard with any mix of changes: tick options (click, or press the underlined letter; the menu stays open), then **Paste** (P). Options: trimmed, one line, remove hard returns, remove blank lines; one case (UPPER, lower, Title, Sentence); bullet or numbered list. They're applied in that order, the top line previews the result, and your ticks are remembered |
 | `CapsLock+C` | Copy the colour under the pointer (`#RRGGBB`) |
 | `CapsLock+/` | Show Windows' own shortcuts |
+| `CapsLock+U` | [Daily stats](#daily-stats): how far the pointer travelled, keys pressed, eye breaks taken (off as shipped) |
+| `CapsLock+Shift+U` | How often each key was pressed (with `daily_stats = keys`) |
 | `CapsLock+Tab` | Next window of the same app |
 | `CapsLock+W` | Pick from the windows on the monitor under the pointer |
 | `CapsLock+S` / `CapsLock+Shift+S` | Swap this window with the other monitor's front window / swap the two screens |
@@ -102,6 +105,7 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen (`12.5` is fine). Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
 | `layout` | the name of a layout to put back, `save` and a name to save one, or `open` and a name to also open the apps that are missing | `layout 1`, `layout save work`, `layout open work` |
 | `scene` | the name of a `[scene: NAME]` section | `scene Work` |
+| `stats` | nothing, or `keys` for the count of each key | `stats keys` |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
 | `keep_awake` | nothing (on/off), minutes, or `off` | `keep_awake 30` |
 | `paste_menu`, `window_hopper`, `monitor_windows`, `rescue_windows`, `minimize_monitor`, `jump_pointer`, `lock_pointer` | none | |
@@ -264,6 +268,26 @@ allow_skip = off
 message    = Look at something about 20 feet (6 m) away.
 ```
 
+### Daily stats
+
+With `daily_stats = on` under `[settings]`, `CapsLock+U` shows today, the last 7 days and the total: how far the pointer travelled, how many keys were pressed, and the eye breaks taken and skipped. With `daily_stats = keys`, it also counts each key by itself, and `CapsLock+Shift+U` shows the 40 most pressed: today, and since counting began, with the total of all keys at the top. **All of this is off by default**: nothing is counted until you turn it on.
+
+- **Only totals are kept**, one line per day, in `daily-stats.csv` beside `SuperHotKey.exe`. Nothing leaves the PC. To start again from zero, exit SuperHotKey and delete the file.
+- **With `keys`**, `key-counts.csv` has one line per key: its presses today and in total, most pressed first. **The sequence and the time of key presses are never recorded.** Every key counts, also those typed into a password box. With `on`, which keys were pressed isn't kept at all.
+- Keys are counted, not characters: `a` and `A` are both the A key, and Shift has a count of its own.
+- The distance is what the pointer covers on the screens, from the size each monitor reports (a monitor that doesn't say: a guess from its scaling). Pushing against an edge doesn't count, nor does the jump from one monitor to the next.
+- A held key counts once. Keys sent by programs, and keys pressed in an administrator window or on the lock screen, aren't seen.
+- Saved once a minute, and on exit. A break counts as taken if it ran to its end.
+
+### Privacy: what is recorded
+
+- **The sequence of the keys you press is never recorded**, whatever the settings, and neither is the time of a key press.
+- **All counting of keys is off by default.** As shipped, `keys.ini` has `daily_stats = off`; without that line it's off too. `on` counts how many keys were pressed, not which. `keys` also counts each key: two numbers per key, today and in total.
+- `SuperHotKey.log` lists problems and which of SuperHotKey's own shortcuts ran, with the time (`Caps+N -> note`), never what you type.
+- For snippets, the last few characters typed are held in memory to recognise a trigger. They're never saved.
+- `note` saves the text you select, in the file you choose, and only when you press its shortcut.
+- The stats, notes and log stay in files on your PC. SuperHotKey never sends them anywhere.
+
 ### Settings
 
 ```ini
@@ -272,6 +296,7 @@ numlock     = on      ; on, off, or free (leave the key alone)
 capslock    = off     ; off also makes CapsLock the Caps modifier; free gives CapsLock back
 scrolllock  = off
 caps_tap_ms = 500     ; a CapsLock press shorter than this counts as a tap (0 = any length)
+daily_stats = off     ; on = count for the daily stats; keys = each key by itself too
 ```
 
 ## Adding a new kind of action (code)
@@ -345,6 +370,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+Shift+M` on a snapped window: the message names the place, and the app opens there next time. Again: undone.
 - [ ] Select text, `CapsLock+N`: *Note added*. `CapsLock+Shift+N` opens the notes, with it at the end.
 - [ ] In a terminal with nothing selected, `CapsLock+N` and `CapsLock+G` don't stop the program that's running.
+- [ ] With `daily_stats = on`: `CapsLock+U`, move the mouse 10 cm on the screen, press 5 keys, `CapsLock+U`: up by about 0.1 m, and by 7 keys (CapsLock and U count too).
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

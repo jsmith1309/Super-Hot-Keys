@@ -107,7 +107,7 @@ namespace SuperHotKey
             // change a lock key, so check them every second.
             lockTimer = new Timer();
             lockTimer.Interval = 1000;
-            lockTimer.Tick += delegate { EnforceLocks(); CheckAwakeTimer(); };
+            lockTimer.Tick += delegate { EnforceLocks(); CheckAwakeTimer(); DailyStats.Tick(DateTime.Now); };
             lockTimer.Start();
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -394,7 +394,32 @@ namespace SuperHotKey
         public void ShowInfoList(string name)
         {
             InfoList list = map == null ? null : map.Config.FindList(name);
-            if (list == null) return;
+            if (list != null) ShowInfoList(list);
+        }
+
+        public static void ShowKeyCounts()
+        {
+            if (!KeyCounts.On) { Notify("Keys aren't counted one by one. To do that, set daily_stats = keys under [settings] in keys.ini"); return; }
+            DailyStats.Save(DateTime.Now);
+            if (instance != null) instance.ShowInfoList(KeyCounts.Table());
+        }
+
+        public static void ShowStats()
+        {
+            if (!DailyStats.On) { Notify("Daily stats are off. To count, set daily_stats = on under [settings] in keys.ini"); return; }
+            DailyStats.Save(DateTime.Now);
+            if (instance != null) instance.ShowInfoList(DailyStats.Table(DateTime.Now));
+        }
+
+        private void ShowInfoList(InfoList list)
+        {
+            ContextMenuStrip menu = InfoMenu(list);
+            menu.Closed += delegate { anchor.BeginInvoke((Action)menu.Dispose); };
+            ShowPopup(menu);
+        }
+
+        internal static ContextMenuStrip InfoMenu(InfoList list)
+        {
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.ShowImageMargin = false;
             AddHeader(menu, list.Name);
@@ -407,8 +432,7 @@ namespace SuperHotKey
                 }
                 else AddRow(menu, row.Text, row.Keys);
             }
-            menu.Closed += delegate { anchor.BeginInvoke((Action)menu.Dispose); };
-            ShowPopup(menu);
+            return menu;
         }
 
         public void ShowPopup(ContextMenuStrip menu)
@@ -488,6 +512,7 @@ namespace SuperHotKey
             Wallpaper.Apply(c);
             EyeBreaks.Apply(c);
             AppRules.Apply(c);
+            DailyStats.Apply(c);
             Crossing.Apply(c);
             TaskbarSpace.Apply(c);
             RebuildList();
@@ -568,7 +593,7 @@ namespace SuperHotKey
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
             if (e.Mode == PowerModes.Resume) Ui(delegate { ResetLockGuard(); EnforceLocks(); });
-            if (e.Mode == PowerModes.Suspend) Ui(EyeBreaks.Suspending);
+            if (e.Mode == PowerModes.Suspend) Ui(delegate { EyeBreaks.Suspending(); DailyStats.Save(DateTime.Now); });
         }
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
@@ -807,6 +832,7 @@ namespace SuperHotKey
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             hook.Stop();
             input.Stop();
+            DailyStats.Save(DateTime.Now);
             Power.Stop();
             WindowTools.ReleaseAll();
             tray.Visible = false;

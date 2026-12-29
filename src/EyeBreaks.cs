@@ -126,7 +126,9 @@ namespace SuperHotKey
             if (config == null) return;
             if (Paused && Now() >= pausedUntil) Resume();
             int idle = IdleSeconds();
-            Handle(schedule.Tick(Now(), idle, locked || Power.Dark), string.Format("schedule; idle {0} s, locked {1}, away {2}", idle, locked, schedule.Away));
+            BreakEvent e = schedule.Tick(Now(), idle, locked || Power.Dark);
+            if (e == BreakEvent.EndBreak) DailyStats.Break(true);
+            Handle(e, string.Format("schedule; idle {0} s, locked {1}, away {2}", idle, locked, schedule.Away));
             if (schedule.State == BreakState.Warning || schedule.State == BreakState.Break) Verify();
             if (schedule.State == BreakState.Break)
             {
@@ -185,7 +187,12 @@ namespace SuperHotKey
                 foreach (Display d in all)
                 {
                     BreakScreen b = new BreakScreen(d.Bounds, d.Scale, schedule.EndsAt, config.BreakLengthSeconds, config.BreakMessage, config.BreakAllowSkip);
-                    b.Skip += delegate { Handle(schedule.EndNow(Now()), "skipped"); };
+                    b.Skip += delegate
+                    {
+                        BreakEvent e = schedule.EndNow(Now());
+                        if (e == BreakEvent.EndBreak) DailyStats.Break(false);
+                        Handle(e, "skipped");
+                    };
                     screens.Add(b);
                     b.ShowPlaced();
                     if (d == atCursor) main = b;

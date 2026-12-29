@@ -56,7 +56,7 @@ namespace SuperHotKey
             }
         }
 
-        private static bool Inside(Native.RECT r, int x, int y)
+        internal static bool Inside(Native.RECT r, int x, int y)
         {
             return x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom;
         }
@@ -183,13 +183,15 @@ namespace SuperHotKey
     }
 
     // Smooth crossing: the pointer enters the monitor beside it level with where it left, and can cross
-    // along the whole edge. Sticky edge: it stops there first. Each works without the other. The mouse hook runs on a thread of its own that does nothing else: every
-    // movement of the mouse waits for it. Apply, DisplaysChanged and Stop: UI thread.
+    // along the whole edge. Sticky edge: it stops there first. Each works without the other. The mouse hook
+    // also measures the way for the daily stats. It runs on a thread of its own that does nothing else:
+    // every movement of the mouse waits for it. Apply, DisplaysChanged and Stop: UI thread.
     internal static class Crossing
     {
         internal static bool TakeInjected;      // for tests, which can't move the real mouse
 
-        private static volatile PointerMap map;
+        private static volatile PointerMap map;             // null = no crossing
+        private static volatile PointerMeter meter;         // null = no daily stats
         private static volatile StickyEdge sticky;          // null = off
         private static volatile bool smooth;
         private static Config config;
@@ -209,12 +211,14 @@ namespace SuperHotKey
         public static void DisplaysChanged()
         {
             if (config == null) return;
-            PointerMap m = config.SmoothCrossing || config.StickyEdge > 0 ? Look(config) : null;
-            if (m != null && !m.Useful) m = null;
+            bool crossing = config.SmoothCrossing || config.StickyEdge > 0;
+            PointerMap m = crossing || config.CountStats ? Look(config) : null;
+            meter = m != null && config.CountStats ? new PointerMeter(m.Screens) : null;
+            if (m != null && (!crossing || !m.Useful)) m = null;
             string now = m == null ? null : string.Format("smooth crossing {0}, sticky edge {1}: {2}", config.SmoothCrossing ? "on" : "off", config.StickyEdge > 0 ? config.StickyEdge + " px" : "off", m);
             if (now != null && now != logged) Log.Write(now);
             logged = now;
-            if (m == null) { Stop(); return; }
+            if (m == null && meter == null) { Stop(); return; }
             smooth = config.SmoothCrossing;
             sticky = config.StickyEdge > 0 ? new StickyEdge(config.StickyEdge) : null;
             map = m;
@@ -266,6 +270,7 @@ namespace SuperHotKey
         public static void Stop()
         {
             map = null;
+            meter = null;
             if (thread == null) return;
             Native.PostThreadMessage(threadId, Native.WM_QUIT, IntPtr.Zero, IntPtr.Zero);
             thread.Join(2000);
@@ -276,19 +281,48 @@ namespace SuperHotKey
         internal static IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
         {
             PointerMap m = map;
-            if (nCode >= 0 && m != null && wParam.ToInt64() == Native.WM_MOUSEMOVE)
+            PointerMeter way = meter;
+            if (nCode >= 0 && (m != null || way != null) && wParam.ToInt64() == Native.WM_MOUSEMOVE)
             {
                 int x = Marshal.ReadInt32(lParam), y = Marshal.ReadInt32(lParam, 4);
-                if (!m.SameScreen(x, y) && Leaves(m, x, y, Marshal.ReadInt32(lParam, 12), Marshal.ReadIntPtr(lParam, ExtraAt).ToInt64())) return new IntPtr(1);
+                bool leaves = m != null && !m.SameScreen(x, y);
+                if (way != null || leaves)
+                {
+                    int flags = Marshal.ReadInt32(lParam, 12);
+                    long extra = Marshal.ReadIntPtr(lParam, ExtraAt).ToInt64();
+                    Native.POINT from = new Native.POINT();
+                    bool count = way != null && ByMouse(flags, extra) && PointerAt(out from);
+                    bool moved = leaves && Leaves(m, x, y, flags, extra);
+                    if (count)
+                    {
+                        Native.POINT to = new Native.POINT();
+                        if (!moved) DailyStats.Moved(way.Step(from.X, from.Y, x, y));
+                        else if (PointerAt(out to)) DailyStats.Moved(way.Step(from.X, from.Y, to.X, to.Y));
+                    }
+                    if (moved) return new IntPtr(1);
+                }
             }
             return Native.CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
         }
 
+        // Programs (remote control, automation), pens and touch say exactly where the pointer goes.
+        private static bool ByMouse(int flags, long extra)
+        {
+            return ((flags & Native.LLMHF_INJECTED) == 0 || TakeInjected) && (extra & 0xFFFFFF00) != 0xFF515700;
+        }
+
+        // In real pixels, as a DpiScope would give, but without making an object.
+        private static bool PointerAt(out Native.POINT p)
+        {
+            IntPtr was = Native.SetThreadDpiAwarenessContext(Native.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+            bool ok = Native.GetCursorPos(out p);
+            Native.SetThreadDpiAwarenessContext(was);
+            return ok;
+        }
+
         private static bool Leaves(PointerMap m, int x, int y, int flags, long extra)
         {
-            // Programs (remote control, automation), pens and touch say exactly where the pointer goes.
-            if ((flags & Native.LLMHF_INJECTED) != 0 && !TakeInjected) return false;
-            if ((extra & 0xFFFFFF00) == 0xFF515700) return false;
+            if (!ByMouse(flags, extra)) return false;
             // x and y are real pixels, but Windows calls the hook as if this thread knew nothing about
             // scaling, whatever it was set to: without this, the positions below would be scaled.
             using (new DpiScope())

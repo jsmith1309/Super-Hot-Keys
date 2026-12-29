@@ -274,6 +274,17 @@ namespace SuperHotKey
             });
             d.Validate = delegate(Binding b) { return b.Args.Length > 0 ? null : "missing scene name, e.g. scene Work"; };
 
+            d = Register("stats", "stats [keys]  (how far the pointer travelled, keys pressed and eye breaks taken, per day; keys = how often each key was pressed; needs daily_stats = on, or keys)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                if (b.Args.Length > 0) h.Ui(TrayApp.ShowKeyCounts);
+                else h.Ui(TrayApp.ShowStats);
+            });
+            d.Validate = delegate(Binding b)
+            {
+                return b.Args.Length == 0 || b.Args.Equals("keys", StringComparison.OrdinalIgnoreCase) ? null : "expected nothing, or keys";
+            };
+
             // show_list NAME: shows the [list: NAME] section of keys.ini at the mouse pointer.
             d = Register("show_list", "show_list NAME  (show the [list: NAME] section, e.g. a keyboard's Fn keys)", delegate(IHost h, Binding b, Phase p)
             {

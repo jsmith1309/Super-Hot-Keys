@@ -38,6 +38,8 @@ namespace SuperHotKey.Tests
             Run("window layouts", LayoutTests);
             Run("always open here", RuleHereTests);
             Run("quick notes", NoteTests);
+            Run("daily stats", StatsTests);
+            Run("key counts", KeyCountTests);
             Run("scenes", SceneTests);
             Run("the taskbar's room", TaskbarTests);
             Run("smooth crossing", CrossingTests);
@@ -540,6 +542,157 @@ namespace SuperHotKey.Tests
         {
             Native.RECT r;
             return TaskbarSpace.Missing(screen, work, bar, out r) ? Corners(r) : "-";
+        }
+
+        private static void KeyCountTests()
+        {
+            for (int vk = 1; vk < 256; vk++)
+            {
+                string n = KeyCounts.NameOf(vk);
+                if (n.Contains(",") || vk < 255 && KeyCounts.CodeOf(n) != vk) True(false, "key " + vk + " can't be read back from its name, " + n);
+            }
+            Eq("Comma, Left Shift, E, Space", string.Join(", ", new[] { KeyCounts.NameOf(0xBC), KeyCounts.NameOf(VK.LShift), KeyCounts.NameOf('E'), KeyCounts.NameOf(0x20) }), "names");
+
+            Config on = Config.Parse("[settings]\ndaily_stats = on\n"), each = Config.Parse("[settings]\ndaily_stats = keys\n[keys]\nCaps+U = stats\nCaps+Shift+U = stats keys\nCaps+Y = stats all\n");
+            True(on.CountStats && !on.CountKeys && each.CountStats && each.CountKeys, "each key only if asked for");
+            Config plain = Config.Parse("[settings]\ncapslock = off\n");
+            True(!new Config().CountStats && !new Config().CountKeys && !plain.CountStats && !plain.CountKeys, "without the setting, nothing is counted");
+            True(each.Errors.Count == 1 && each.Bindings.Count == 2, "stats and stats keys");
+
+            string keptStats = DailyStats.PathName, kept = KeyCounts.PathName, dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "shk-keys-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            DateTime day = DateTime.Today;
+            Func<int, string> d = delegate(int n) { return day.AddDays(n).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); };
+            Action<string> type = delegate(string s) { foreach (char ch in s) DailyStats.KeyPressed(ch == ',' ? 0xBC : ch); };
+            try
+            {
+                DailyStats.PathName = System.IO.Path.Combine(dir, "days.csv");
+                string file = KeyCounts.PathName = System.IO.Path.Combine(dir, "keys.csv");
+                DailyStats.Apply(on);
+                type("ABC");
+                DailyStats.Save(day);
+                True(!System.IO.File.Exists(file), "with on: which keys isn't kept");
+
+                DailyStats.Apply(each);
+                type("BANANA,");
+                DailyStats.Save(day);
+                string first = System.IO.File.ReadAllText(file);
+                Eq("key,on " + d(0) + ",since " + d(0) + "\r\nA,3,3\r\nN,2,2\r\nB,1,1\r\nComma,1,1\r\n", first, "a count for each key");
+                DailyStats.Apply(on);
+                DailyStats.Apply(each);
+                type("NAABAN,");
+                DailyStats.Save(day);
+                Eq(first.Replace("A,3,3", "A,6,6").Replace("N,2,2", "N,4,4").Replace("B,1,1\r\nComma,1,1", "B,2,2\r\nComma,2,2"), System.IO.File.ReadAllText(file), "adds up; the order of typing makes no difference");
+                True(System.IO.File.ReadAllText(DailyStats.PathName).EndsWith(d(0) + ",0.0,17,0,0\r\n"), "and all keys together, as before");
+
+                DailyStats.Save(day.AddDays(1));
+                type("N");
+                DailyStats.Save(day.AddDays(1));
+                Eq("key,on " + d(1) + ",since " + d(0) + "\r\nA,0,6\r\nN,1,5\r\nB,0,2\r\nComma,0,2\r\n", System.IO.File.ReadAllText(file), "a new day");
+                InfoList t = KeyCounts.Table();
+                Eq("All keys=1 today,  15 total; Most pressed=; A=0 today,  6 total; N=1 today,  5 total; B=0 today,  2 total; Comma  ,=0 today,  2 total", string.Join("; ", t.Rows.ConvertAll(delegate(InfoRow r) { return r.Text + "=" + r.Keys; }).ToArray()), "what it shows");
+
+                for (int vk = 0x30; vk < 0x70; vk++) DailyStats.KeyPressed(vk);
+                DailyStats.Save(day.AddDays(1));
+                t = KeyCounts.Table();
+                True(t.Rows.Count == 43 && t.Rows[42].Keys == null && t.Rows[42].Text.EndsWith(" more in key-counts.csv"), "the 40 most pressed");
+
+                // An old file, in use at the start.
+                DailyStats.Apply(new Config());
+                System.IO.File.WriteAllText(file, "key,on " + d(-3) + ",since " + d(-9) + "\r\nSpace,50,900\r\nnonsense\r\n");
+                using (new System.IO.FileStream(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None))
+                {
+                    DailyStats.Apply(each);
+                    type("  ");
+                    DailyStats.Save(day);
+                }
+                DailyStats.Save(day);
+                Eq("key,on " + d(0) + ",since " + d(-9) + "\r\nSpace,2,902\r\n", System.IO.File.ReadAllText(file), "goes on from an older day, nothing lost");
+            }
+            finally
+            {
+                DailyStats.Apply(new Config());
+                DailyStats.PathName = keptStats;
+                KeyCounts.PathName = kept;
+                System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        private static void StatsTests()
+        {
+            // The way, in micrometres: 1 mm = 4 pixels on the first monitor, 2 on the second.
+            PointerMeter m = new PointerMeter(new[] { PointerMap.Make("Monitor 1", Rect(0, 0, 2000, 1000), 500, 250, 1, 0), PointerMap.Make("Monitor 2", Rect(2000, 0, 3000, 500), 500, 250, 1, 0) });
+            Eq(100000L, m.Step(100, 100, 500, 100), "400 pixels = 100 mm");
+            Eq(50000L, m.Step(100, 100, 220, 260), "slanting");
+            Eq(100000L, m.Step(2100, 100, 2300, 100), "the other monitor has larger pixels");
+            Eq(0L, m.Step(2001, 100, 1990, 100), "onto another monitor: not counted");
+            Eq(250L, m.Step(1, 500, -400, 500), "to the edge, not beyond");
+            Eq(0L, m.Step(0, 500, -400, 500), "pushing against it");
+            Eq(0L, m.Step(-50, -50, 10, 10), "from nowhere");
+
+            Eq("0.0 m", DailyStats.Distance(0), "nothing yet");
+            Eq((214.0).ToString("0") + " m", DailyStats.Distance(214.4), "metres");
+            Eq((1.5).ToString("N2") + " km", DailyStats.Distance(1500), "kilometres");
+
+            Config c = Config.Parse("[settings]\ndaily_stats = on\n[keys]\nCaps+U = stats\n");
+            True(c.CountStats && c.Errors.Count == 0 && !new Config().CountStats, "a setting, off by default");
+            Eq(1, Config.Parse("[settings]\ndaily_stats = maybe\n").Errors.Count, "a wrong value is reported");
+
+            string kept = DailyStats.PathName, file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "shk-stats-" + Guid.NewGuid().ToString("N") + ".csv");
+            const string Head = "date,pointer_metres,key_presses,breaks_taken,breaks_skipped\r\n";
+            DateTime day = DateTime.Today;
+            Func<int, string> d = delegate(int n) { return day.AddDays(n).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); };
+            try
+            {
+                DailyStats.PathName = file;
+                DailyStats.KeyPressed('A');
+                DailyStats.Apply(c);
+                DailyStats.Save(day);
+                True(!System.IO.File.Exists(file), "off: nothing was counted, and nothing is written");
+
+                System.IO.File.WriteAllText(file, Head + d(-30) + ",1000.0,10,1,0\r\nmy own remark\r\n" + d(-1) + ",20.5,2,0,1\r\n" + d(0) + ",5.0,7,1,0\r\n");
+                DailyStats.Apply(new Config());
+                DailyStats.Apply(c);
+                DailyStats.Moved(2500000);
+                for (int i = 0; i < 3; i++) DailyStats.KeyPressed('A');
+                DailyStats.Break(true);
+                DailyStats.Break(false);
+                DailyStats.Save(day.AddHours(1));
+                string before = Head + d(-30) + ",1000.0,10,1,0\r\nmy own remark\r\n" + d(-1) + ",20.5,2,0,1\r\n";
+                Eq(before + d(0) + ",7.5,10,2,1\r\n", System.IO.File.ReadAllText(file), "added to what today had, the rest as it was");
+                True(!System.IO.File.Exists(file + ".new"), "nothing left behind");
+
+                string shown = string.Join("; ", DailyStats.Table(day.AddHours(2)).Rows.ConvertAll(delegate(InfoRow r) { return r.Text + (r.Keys == null ? "" : "=" + r.Keys); }).ToArray());
+                Eq("Pointer travelled=" + (7.5).ToString("0.0") + " m; Keys pressed=10; Eye breaks=2 taken, 1 skipped; The last 7 days; " + day.AddDays(-1).ToString("ddd d MMM") + "=" + DailyStats.Distance(20.5)
+                    + ", 2 keys, 0 breaks; Since " + day.AddDays(-30).ToString("d MMM yyyy") + "; Pointer travelled=" + (1.028).ToString("N2") + " km; Keys pressed=22; Eye breaks=3 taken, 2 skipped", shown, "what it shows");
+
+                DailyStats.KeyPressed('A');
+                DailyStats.Save(day.AddDays(1).AddSeconds(1));
+                Eq(before + d(0) + ",7.5,11,2,1\r\n", System.IO.File.ReadAllText(file), "after midnight: yesterday is complete");
+                DailyStats.KeyPressed('A');
+                DailyStats.Save(day.AddDays(1).AddHours(1));
+                Eq(before + d(0) + ",7.5,11,2,1\r\n" + d(1) + ",0.0,1,0,0\r\n", System.IO.File.ReadAllText(file), "a new day");
+                DailyStats.Save(day);
+                DailyStats.KeyPressed('A');
+                DailyStats.Save(day);
+                Eq(before + d(1) + ",0.0,1,0,0\r\n" + d(0) + ",7.5,12,2,1\r\n", System.IO.File.ReadAllText(file), "clock set back: goes on with that day");
+
+                using (new System.IO.FileStream(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None))
+                {
+                    DailyStats.Apply(new Config());
+                    DailyStats.Apply(c);
+                    DailyStats.KeyPressed('A');
+                    DailyStats.Save(day);
+                }
+                DailyStats.Save(day);
+                True(System.IO.File.ReadAllText(file).EndsWith(d(0) + ",7.5,13,2,1\r\n"), "the file was in use when it started: nothing lost");
+            }
+            finally
+            {
+                DailyStats.Apply(new Config());
+                DailyStats.PathName = kept;
+                System.IO.File.Delete(file);
+            }
         }
 
         private static void NoteTests()

@@ -65,6 +65,7 @@ namespace SuperHotKey
         public LockMode CapsLock = LockMode.Off;
         public LockMode ScrollLock = LockMode.Off;
         public int CapsTapMs = 500;
+        public bool CountStats, CountKeys;    // daily_stats; CountKeys = each key by itself too
         public int TopmostBorder = 0xF59E0B;  // RGB of the border around always-on-top windows; -1 = none
         public readonly List<Binding> Bindings = new List<Binding>();
         public readonly List<Snippet> Snippets = new List<Snippet>();
@@ -550,6 +551,11 @@ namespace SuperHotKey
                     int ms;
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out ms) && ms >= 0 && ms <= 10000) CapsTapMs = ms;
                     else Error(lineNo, "caps_tap_ms must be a number of milliseconds (0 = no limit)");
+                    break;
+                case "daily_stats":
+                    CountKeys = value.Equals("keys", StringComparison.OrdinalIgnoreCase);
+                    CountStats = CountKeys || value.Equals("on", StringComparison.OrdinalIgnoreCase);
+                    if (!CountStats && !value.Equals("off", StringComparison.OrdinalIgnoreCase)) Error(lineNo, "daily_stats should be on, off, or keys (on, with a count of each key too)");
                     break;
                 case "topmost_border":
                     int rgb;

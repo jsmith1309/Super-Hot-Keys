@@ -99,6 +99,9 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Windows' own shortcuts | `Caps+/` |
 | Fn keys Shortcuts: your keyboard's Fn-key combinations | `Caps+F` |
 | Your own reference lists (`[list: NAME]` sections) | `show_list` action |
+| Daily stats: metres the pointer travelled, keys pressed, eye breaks taken | `Caps+U` (counting is off until `daily_stats = on`) |
+| How often each key was pressed, today and in total | `Caps+Shift+U` (off until `daily_stats = keys`) |
+| Privacy: the sequence of keys pressed is never recorded, and all counting of keys is off by default | automatic |
 
 ## The app itself
 

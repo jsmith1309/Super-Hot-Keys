@@ -20,9 +20,10 @@ A one-page overview of everything is in [FEATURES.md](FEATURES.md).
 12. [Keep awake](#keep-awake)
 13. [Snippets](#snippets)
 14. [Reference lists](#reference-lists)
-15. [Changing your shortcuts](#changing-your-shortcuts)
-16. [Good to know](#good-to-know)
-17. [Something not right?](#something-not-right)
+15. [Daily stats](#daily-stats)
+16. [Changing your shortcuts](#changing-your-shortcuts)
+17. [Good to know](#good-to-know)
+18. [Something not right?](#something-not-right)
 
 ---
 
@@ -407,6 +408,24 @@ Both are also in the tray menu. You can add your own lists to `keys.ini`, see [C
 
 ---
 
+## Daily stats
+
+> **Privacy:** the sequence of the keys you press is **never recorded**, and all counting is **off by default**. Nothing is counted until you turn it on yourself.
+
+How far did your mouse pointer travel today? **Caps+U** shows it, for today, each of the last 7 days, and in total:
+
+- **Pointer travelled**, in metres, worked out from the real size of your monitors.
+- **Keys pressed.** A key you hold down counts once.
+- **Eye breaks** taken, and skipped.
+
+It's off until you turn it on: in `keys.ini`, under `[settings]`, set `daily_stats = on`, then choose **Reload settings**.
+
+**Which key do you press most?** Set `daily_stats = keys` instead, and each key gets a count of its own too. **Caps+Shift+U** shows the total of all keys, then the 40 most pressed: for each, today's count and the total.
+
+**It only counts.** Neither the sequence nor the time of key presses is recorded: only a number for each key, such as "E: 412 today". (Every key press counts, also in a password box.) The numbers stay on your PC, beside `SuperHotKey.exe`: `daily-stats.csv`, and `key-counts.csv` for the keys. Both open in Excel; close them there again, as SuperHotKey can't save to a file that Excel has open. To start again from zero, exit SuperHotKey and delete them.
+
+---
+
 ## Changing your shortcuts
 
 Everything lives in one file, **keys.ini**. Open it from tray > **Open settings (keys.ini)**. It opens in Notepad.
@@ -455,6 +474,7 @@ The first name is the program's file name without `.exe`, as shown in Task Manag
 
 - **Admin windows:** Windows doesn't let shortcuts reach windows running as administrator (e.g. Task Manager or an admin terminal) while they're in front. That's a Windows safety rule. Your shortcuts work again as soon as another window is in front.
 - **Your clipboard is safe:** the case menu, paste options and Google search borrow the clipboard for a moment and then put your original back. Those temporary contents stay out of Windows' clipboard history (Win+V).
+- **What you type stays private:** SuperHotKey never records the sequence of the keys you press, and counting keys is off by default (see [Daily stats](#daily-stats)). Its log only lists problems and which shortcuts ran.
 - **Keyboards without ScrollLock:** many compact keyboards have ScrollLock on an Fn combination (see Caps+F); or simply use **Win+NumLock** to pause.
 
 ---

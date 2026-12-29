@@ -202,6 +202,7 @@ namespace SuperHotKey
 
             bool repeat = !up && down[vk];
             down[vk] = !up;
+            if (!up && !repeat) DailyStats.KeyPressed(vk); // only adds to counts
 
             if (KeyNames.IsModifierKey(vk))
             {
