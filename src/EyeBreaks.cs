@@ -32,14 +32,41 @@ namespace SuperHotKey
 
         public static void Apply(Config c)
         {
-            bool changed = config == null || c.BreaksEnabled != schedule.Enabled || c.BreakEveryMinutes != schedule.EveryMinutes;
+            bool on = c.BreaksEnabled && !Paused;
+            bool changed = config == null || on != schedule.Enabled || c.BreakEveryMinutes != schedule.EveryMinutes;
             config = c;
-            schedule.Enabled = c.BreaksEnabled;
+            schedule.Enabled = on;
             schedule.EveryMinutes = c.BreakEveryMinutes;
             schedule.LengthSeconds = c.BreakLengthSeconds;
             schedule.WarnSeconds = c.BreakWarnSeconds;
             if (changed) Handle(schedule.Reschedule(Now()), "settings changed");
             timer.Start();
+        }
+
+        // Paused: off for now, without changing keys.ini. Ends by itself, with Resume or a restart.
+        private static long pausedUntil;    // 0 = not paused
+        private static string pausedText;
+
+        public static bool Paused
+        {
+            get { return pausedUntil != 0; }
+        }
+
+        // minutes: 0 = until Resume.
+        public static void Pause(int minutes)
+        {
+            if (!Enabled) { TrayApp.Notify("Eye breaks: off"); return; }
+            pausedUntil = minutes == 0 ? long.MaxValue : Now() + minutes * 60000L;
+            pausedText = minutes == 0 ? "paused" : "paused until " + DateTime.Now.AddMinutes(minutes).ToString("HH:mm");
+            Apply(config);
+            TrayApp.Notify("Eye breaks: " + pausedText);
+        }
+
+        public static void Resume()
+        {
+            pausedUntil = 0;
+            if (config != null) Apply(config);
+            TrayApp.Notify(Enabled ? "Eye breaks: on (" + Status() + ")" : "Eye breaks: off");
         }
 
         public static bool Enabled
@@ -51,6 +78,7 @@ namespace SuperHotKey
         public static string Status()
         {
             if (!Enabled) return "off";
+            if (Paused && schedule.State != BreakState.Break) return pausedText;
             if (schedule.State == BreakState.Break) return "on a break now";
             if (schedule.Away) return "you're away: the count starts when you're back";
             return "next at " + DateTime.Now.AddMilliseconds(schedule.NextAt - Now()).ToString("HH:mm");
@@ -96,6 +124,7 @@ namespace SuperHotKey
         private static void Tick()
         {
             if (config == null) return;
+            if (Paused && Now() >= pausedUntil) Resume();
             int idle = IdleSeconds();
             Handle(schedule.Tick(Now(), idle, locked || Power.Dark), string.Format("schedule; idle {0} s, locked {1}, away {2}", idle, locked, schedule.Away));
             if (schedule.State == BreakState.Warning || schedule.State == BreakState.Break) Verify();

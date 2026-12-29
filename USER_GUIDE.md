@@ -194,6 +194,20 @@ Arrange your windows the way you like them and press **Caps+Shift+F1** to save t
 - If an app has several windows and was restarted, SuperHotKey goes by their titles. If those have changed, two windows of the same app may swap places.
 - In the tray icon's shortcut list, these are together under *Window layouts*.
 
+**Scenes: several things with one shortcut**
+
+| Shortcut | Scene | What it does |
+|---|---|---|
+| **Caps+F5** | Work | Opens and arranges layout 1, no dimming, brightness for work |
+| **Caps+F6** | Evening | Arranges layout 2, dims the other monitor, lower brightness |
+| **Caps+F7** | Film | Dims the other monitor, keeps the PC awake and pauses eye breaks for 3 hours |
+| **Caps+F8** | Back to normal | No dimming, normal sleep, eye breaks on, brightness by your day/night schedule |
+
+- Pressing a scene twice does no harm: it sets things, it doesn't switch them.
+- The brightness a scene sets stays until you change it, or press **Caps+F8**. The evening fade doesn't change it.
+- To change a scene, open `keys.ini` and find its section, such as `[scene: Work]`. Each line is one action, for example `brightness 60% monitor 1`. Save, then choose **Reload settings**.
+- For a scene of your own, add a section like `[scene: Meeting]` and a shortcut like `Caps+F9 = scene Meeting`.
+
 **App rules: an app always opens in the same place**
 
 Tell SuperHotKey once where an app belongs, and its windows go there each time they open. No shortcut needed. Write one line per app in the `[app_rules]` section of `keys.ini`, then choose **Reload settings** from the tray icon:

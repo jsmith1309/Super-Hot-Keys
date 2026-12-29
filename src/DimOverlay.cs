@@ -62,7 +62,12 @@ namespace SuperHotKey
 
         public static void Toggle()
         {
-            if (On && !preview)
+            Set(!On || preview);
+        }
+
+        public static void Set(bool on)
+        {
+            if (!on)
             {
                 Stop();
                 TrayApp.Notify("Dimming: off");

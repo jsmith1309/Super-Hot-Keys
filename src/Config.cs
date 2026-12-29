@@ -99,6 +99,13 @@ namespace SuperHotKey
         public bool BreakAllowSkip;
         public string BreakMessage = "Look at something about 20 feet (6 m) away.";
 
+        public readonly List<Scene> Scenes = new List<Scene>();
+
+        public Scene FindScene(string name)
+        {
+            return Scenes.Find(delegate(Scene s) { return s.Name.Equals(name, StringComparison.OrdinalIgnoreCase); });
+        }
+
         // [wallpaper]
         public int WallpaperMinutes;   // 0 = no slideshow
         public readonly Dictionary<string, string> WallpaperFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -143,6 +150,7 @@ namespace SuperHotKey
             Config c = new Config();
             HashSet<string> seenCombos = new HashSet<string>(StringComparer.Ordinal);
             string keysApp = null;
+            Scene currentScene = null;
             HashSet<string> seenTriggers = new HashSet<string>(StringComparer.Ordinal);
             string section = "";
             InfoList currentList = null;
@@ -187,6 +195,16 @@ namespace SuperHotKey
                             section = "display:";
                         }
                     }
+                    else if (section.StartsWith("scene:"))
+                    {
+                        section = "scene";
+                        currentScene = new Scene();
+                        currentScene.Name = raw.Substring(6).Trim();
+                        currentScene.Line = lineNo;
+                        if (currentScene.Name.Length == 0) { c.Error(lineNo, "a scene needs a name: [scene: Work]"); section = "skip"; }
+                        else if (c.FindScene(currentScene.Name) != null) { c.Error(lineNo, string.Format("there is already a scene called '{0}'", currentScene.Name)); section = "skip"; }
+                        else c.Scenes.Add(currentScene);
+                    }
                     else if (section.StartsWith("list:"))
                     {
                         section = "list";
@@ -199,7 +217,7 @@ namespace SuperHotKey
                     }
                     else if (section != "settings" && section != "keys" && section != "snippets" && section != "display" && section != "wallpaper" && section != "eye_breaks" && section != "app_rules" && section != "pointer")
                     {
-                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [list: NAME], [display], [display: Monitor 1], [pointer], [app_rules], [wallpaper] or [eye_breaks])", raw));
+                        c.Error(lineNo, string.Format("unknown section [{0}] (use [settings], [keys], [keys: APP], [snippets], [scene: NAME], [list: NAME], [display], [display: Monitor 1], [pointer], [app_rules], [wallpaper] or [eye_breaks])", raw));
                         section = "skip";
                     }
                     continue;
@@ -208,6 +226,7 @@ namespace SuperHotKey
                 if (section == "settings") c.ParseSetting(lineNo, line);
                 else if (section == "keys") c.ParseKey(lineNo, line, seenCombos, keysApp);
                 else if (section == "snippets") c.ParseSnippet(lineNo, line, seenTriggers);
+                else if (section == "scene") c.ParseStep(lineNo, line, currentScene);
                 else if (section == "list") c.ParseListRow(lineNo, line, currentList);
                 else if (section == "display") c.ParseDisplay(lineNo, line);
                 else if (section == "display:") c.ParseProfile(lineNo, line, currentProfile);
@@ -225,6 +244,17 @@ namespace SuperHotKey
                 Binding b = c.Bindings[i];
                 if (b.Action != "show_list" || c.FindList(b.Args) != null) continue;
                 c.Error(b.Line, string.Format("show_list: there is no [list: {0}] section", b.Args));
+                c.Bindings.RemoveAt(i);
+            }
+            foreach (Scene s in c.Scenes)
+            {
+                if (s.Steps.Count == 0) c.Error(s.Line, string.Format("the scene '{0}' does nothing: put an action on each line below it", s.Name));
+            }
+            for (int i = c.Bindings.Count - 1; i >= 0; i--)
+            {
+                Binding b = c.Bindings[i];
+                if (b.Action != "scene" || c.FindScene(b.Args) != null) continue;
+                c.Error(b.Line, string.Format("scene: there is no [scene: {0}] section", b.Args));
                 c.Bindings.RemoveAt(i);
             }
             // A trigger that contains a shorter one can never be typed to its end: the short one runs first.
@@ -565,35 +595,14 @@ namespace SuperHotKey
             string err = KeyNames.TryParseChord(comboText, true, out vk, out mods, out chordVk);
             if (err != null) { Error(lineNo, err); return; }
 
-            string action = command, args = "";
-            int sp = IndexOfWhitespace(command);
-            if (sp > 0)
-            {
-                action = command.Substring(0, sp);
-                args = command.Substring(sp).Trim();
-            }
-            action = action.ToLowerInvariant();
-
-            ActionDef def = Actions.Get(action);
-            if (def == null) { Error(lineNo, string.Format("unknown action '{0}'", action)); return; }
-
-            Binding b = new Binding();
+            Binding b = ParseAction(lineNo, command);
+            if (b == null) return;
             b.Vk = vk;
             b.Mods = mods;
             b.ChordVk = chordVk;
             b.App = app;
             b.Combo = KeyNames.Describe(vk, mods, chordVk);
-            b.Action = action;
-            b.Args = args;
-            b.Def = def;
-            b.Line = lineNo;
-            b.Description = description.Length > 0 ? description : (args.Length > 0 ? action + " " + args : action);
-
-            if (def.Validate != null)
-            {
-                err = def.Validate(b);
-                if (err != null) { Error(lineNo, string.Format("{0}: {1}", action, err)); return; }
-            }
+            b.Description = description.Length > 0 ? description : (b.Args.Length > 0 ? b.Action + " " + b.Args : b.Action);
 
             if (app != null && vk == VK.Capital && mods == 0) { Error(lineNo, "the CapsLock tap can only be set in [keys], not for one app"); return; }
             string key = (app ?? "") + "|" + chordVk + "|" + KeyMap.MakeKey(vk, mods);
@@ -603,6 +612,38 @@ namespace SuperHotKey
                 return;
             }
             Bindings.Add(b);
+        }
+
+        // "action arguments". Null (and an error) if there's something wrong with it.
+        private Binding ParseAction(int lineNo, string command)
+        {
+            Binding b = new Binding();
+            b.Action = command;
+            b.Args = "";
+            b.Line = lineNo;
+            int sp = IndexOfWhitespace(command);
+            if (sp > 0)
+            {
+                b.Action = command.Substring(0, sp);
+                b.Args = command.Substring(sp).Trim();
+            }
+            b.Action = b.Action.ToLowerInvariant();
+            b.Def = Actions.Get(b.Action);
+            if (b.Def == null) { Error(lineNo, string.Format("unknown action '{0}'", b.Action)); return null; }
+            string err = b.Def.Validate == null ? null : b.Def.Validate(b);
+            if (err == null) return b;
+            Error(lineNo, string.Format("{0}: {1}", b.Action, err));
+            return null;
+        }
+
+        private void ParseStep(int lineNo, string line, Scene scene)
+        {
+            string command, comment;
+            SplitComment(line, out command, out comment);
+            Binding b = ParseAction(lineNo, command);
+            if (b == null) return;
+            if (Array.IndexOf(SuperHotKey.Scenes.NotInScenes, b.Action) >= 0) Error(lineNo, string.Format("{0} can't be part of a scene", b.Action));
+            else scene.Steps.Add(b);
         }
 
         private void ParseSnippet(int lineNo, string line, HashSet<string> seenTriggers)

@@ -72,7 +72,7 @@ namespace SuperHotKey
             mainMenu.Items.Add(breakNowItem);
             mainMenu.Opening += delegate
             {
-                breaksItem.Checked = EyeBreaks.Enabled;
+                breaksItem.Checked = EyeBreaks.Enabled && !EyeBreaks.Paused;
                 breaksItem.Text = EyeBreaks.Enabled ? "Eye breaks (" + EyeBreaks.Status() + ")" : "Eye breaks";
             };
             mainMenu.Items.Add(displaysMenu);
@@ -148,11 +148,12 @@ namespace SuperHotKey
             LoadSettings(false);
         }
 
-        // minutes = 0: on/off. minutes > 0: on for that long, then off by itself
+        // minutes = 0: on/off. minutes < 0: off. minutes > 0: on for that long, then off by itself
         // (pressing it again while a timer runs sets the new time).
         public void KeepAwake(int minutes)
         {
-            if (minutes <= 0) SetAwake(!awake, DateTime.MinValue);
+            if (minutes < 0) SetAwake(false, DateTime.MinValue);
+            else if (minutes == 0) SetAwake(!awake, DateTime.MinValue);
             else SetAwake(true, DateTime.Now.AddMinutes(minutes));
         }
 
@@ -198,6 +199,7 @@ namespace SuperHotKey
 
         public void ToggleEyeBreaks()
         {
+            if (EyeBreaks.Enabled && EyeBreaks.Paused) { EyeBreaks.Resume(); return; }
             bool on = !EyeBreaks.Enabled;
             if (!SaveSetting("eye_breaks", "enabled", on ? "on" : "off")) return;
             LoadSettings(true);
@@ -441,7 +443,7 @@ namespace SuperHotKey
         // With a colour: a small swatch of it is shown before the text.
         public static void Notify(string text, Color swatch)
         {
-            if (instance == null) return;
+            if (Scenes.Collect(text) || instance == null) return;
             if (instance.osd == null) instance.osd = new OsdForm();
             instance.osd.ShowText(text, swatch);
         }
@@ -614,13 +616,13 @@ namespace SuperHotKey
                 {
                     string combo = b.Combo;
                     if (b == map.CapsTap) combo = "CapsLock (tap)";
-                    if (b.Action == "snap" || b.Action == "layout")
+                    if (b.Action == "snap" || b.Action == "layout" || b.Action == "scene")
                     {
                         // In submenus: there are many, and the list has to fit on the screen.
                         ToolStripMenuItem group;
                         if (!groups.TryGetValue(b.Action, out group))
                         {
-                            group = new ToolStripMenuItem(b.Action == "snap" ? "Snap the window to part of its monitor" : "Window layouts: save and put back");
+                            group = new ToolStripMenuItem(b.Action == "snap" ? "Snap the window to part of its monitor" : b.Action == "layout" ? "Window layouts: save and put back" : "Scenes: several things at once");
                             ((ToolStripDropDownMenu)group.DropDown).ShowImageMargin = false;
                             listMenu.Items.Add(group);
                             groups[b.Action] = group;

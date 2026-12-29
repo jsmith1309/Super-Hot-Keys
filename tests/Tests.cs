@@ -36,6 +36,7 @@ namespace SuperHotKey.Tests
             Run("snap slots", SnapSlots);
             Run("app rules", AppRuleTests);
             Run("window layouts", LayoutTests);
+            Run("scenes", SceneTests);
             Run("the taskbar's room", TaskbarTests);
             Run("smooth crossing", CrossingTests);
             Run("sleep and screens off", PowerTests);
@@ -539,6 +540,68 @@ namespace SuperHotKey.Tests
             return TaskbarSpace.Missing(screen, work, bar, out r) ? Corners(r) : "-";
         }
 
+        private sealed class SceneHost : IHost
+        {
+            public Config C;
+            public string Did = "";
+            public void Post(Action work) { work(); }
+            public void Ui(Action work) { throw new InvalidOperationException("a scene doesn't queue"); }
+            public void TogglePause() { throw new InvalidOperationException("broken step"); }
+            public void Reload() { }
+            public void KeepAwake(int minutes) { Did += "awake " + minutes + (Scenes.Running ? "" : " alone") + "; "; }
+            public void ShowPopup(System.Windows.Forms.ContextMenuStrip menu) { }
+            public void ShowInfoList(string name) { Did += "list " + name + "; "; }
+            public Config Settings { get { return C; } }
+            public void ToggleEyeBreaks() { Did += "breaks; "; }
+        }
+
+        private static string Steps(string lines, int errors)
+        {
+            Config c = Config.Parse("[scene: X]\n" + lines);
+            Eq(errors, c.Errors.Count, "problems in: " + lines.Replace("\n", " / "));
+            return string.Join(", ", c.Scenes[0].Steps.ConvertAll(delegate(Binding b)
+            {
+                int[] n = b.Data as int[];
+                return b.Action + "=" + (n != null ? string.Join(" ", Array.ConvertAll(n, delegate(int i) { return i.ToString(); })) : b.Data ?? "null");
+            }).ToArray());
+        }
+
+        private static void SceneTests()
+        {
+            Config c = Config.Parse("[keys]\nCaps+F5 = scene work ; Work\nCaps+F6 = scene Nowhere\n[scene: Work]\n; a comment\nlayout open My  Work ; open too\nkeep_awake off\n[scene: WORK]\nsleep\n[scene: ]\n[scene: Empty]\n[app_rules]\n");
+            Eq("line 3: scene: there is no [scene: Nowhere] section|line 8: there is already a scene called 'WORK'|line 10: a scene needs a name: [scene: Work]|line 11: the scene 'Empty' does nothing: put an action on each line below it", string.Join("|", c.Errors.ToArray()), "problems are reported");
+            Eq(1, c.Bindings.Count, "the shortcut, whatever the capitals");
+            Eq("open my work", c.FindScene("wOrK").Steps[0].Data.ToString(), "a step with its arguments");
+
+            Eq("brightness=60 0 0 0 1, brightness=0 0 0 0 2, brightness=0 1 0 -1 2, brightness=30 0 1 0 0, brightness=null", Steps("brightness 60% monitor 1\nbrightness 0% Monitor 2\nbrightness - monitor 2\nbrightness 30 all\nbrightness auto\n", 0), "brightness of one monitor");
+            Eq("dim_other=True, dim_other=False, dim_other=null", Steps("dim_other on\ndim_other OFF\ndim_other\n", 0), "dimming");
+            Eq("keep_awake=-1, keep_awake=180, keep_awake=0", Steps("keep_awake off\nkeep_awake 180\nkeep_awake\n", 0), "keep awake");
+            Eq("eye_break=0, eye_break=180, eye_break=-1, eye_break=True, eye_break=False", Steps("eye_break pause\neye_break pause 180\neye_break resume\neye_break toggle\neye_break\n", 0), "eye breaks");
+            Eq("sleep=null", Steps("sleep\nbrightness 50 monitor\nbrightness 50 monitor 0\nbrightness 50 all monitor 1\ndim_other maybe\neye_break pause 0\neye_break pause x\nkeep_awake -5\nnonsense\nscene X\nreload\nremap Left\nmouse_key left\n", 12), "lines that can't work");
+
+            // Running one: every step at once and in order, also after one that fails.
+            SceneHost h = new SceneHost();
+            h.C = Config.Parse("[scene: Test]\nkeep_awake 180\npause\nbrightness 35% monitor 1\nshow_list A\nkeep_awake off\nbrightness 10% monitor 9\n[list: A]\nx = y\n");
+            Action<Display, int, Action<bool>> oldSend = DisplayActions.Send;
+            DisplayScheduler real = DisplayScheduler.Current;
+            DisplayScheduler.Current = null;
+            DisplayActions.Send = delegate(Display d, int pct, Action<bool> done) { h.Did += d.Name + " " + pct + "%; "; };
+            try
+            {
+                Scenes.Run(h, "test", "Caps+F5");
+                Eq("awake 180; Monitor 1 35%; list A; awake -1; ", h.Did, "all steps");
+                True(!Scenes.Running && !Scenes.Collect("x"), "over: messages show as always");
+                h.Did = "";
+                Scenes.Run(h, "unknown", "Caps+F5");
+                Eq("", h.Did, "no such scene");
+            }
+            finally
+            {
+                DisplayActions.Send = oldSend;
+                DisplayScheduler.Current = real;
+            }
+        }
+
         private static void TaskbarTests()
         {
             Native.RECT one = Rect(0, 0, 3840, 2160), two = Rect(3840, 0, 4920, 1920);
@@ -685,8 +748,8 @@ namespace SuperHotKey.Tests
             // The shortcuts.
             Config c = Config.Parse("[keys]\nCaps+F1 = layout 1 ; Put back\nCaps+Shift+F1 = layout save 1 ; Save\nCaps+F2 = layout  My  Work\n");
             Eq(0, c.Errors.Count, "layout lines");
-            Eq("[False, 1] [True, 1] [False, my work]", string.Join(" ", c.Bindings.ConvertAll(delegate(Binding b) { return b.Data.ToString(); }).ToArray()), "put back, save, a name");
-            foreach (string bad in new[] { "", "save", "a]b" })
+            Eq("1 save 1 my work", string.Join(" ", c.Bindings.ConvertAll(delegate(Binding b) { return b.Data.ToString(); }).ToArray()), "put back, save, a name");
+            foreach (string bad in new[] { "", "save", "open", "a]b" })
                 Eq(1, Config.Parse("[keys]\nCaps+F1 = layout " + bad + "\n").Errors.Count, "reported: layout " + bad);
 
             // Which open window is which.
@@ -920,6 +983,53 @@ namespace SuperHotKey.Tests
             full.Clear();
             look();
             Eq("", Sent(), "no schedule: left alone");
+
+            // Set by a scene: stays through a film and the evening, until something else is asked for.
+            full.Clear();
+            s = new DisplayScheduler();
+            DateTime now = new DateTime(2026, 1, 1, 12, 0, 0);
+            s.TimeNow = delegate { return now; };
+            s.DisplaysNow = delegate { return new List<Display> { one, two }; };
+            s.FindFullScreen = delegate { return full; };
+            s.SendBrightness = delegate(Display d, int pct) { sent.Add(d.Number + ":" + pct + "%"); };
+            s.SendWarmth = delegate { };
+            const string DayNight = "[display]\nschedule = 07:00 21:00\nfull_screen = 50%\n[display: Monitor 1]\nday = 60%\nnight = 30%\n[display: Monitor 2]\nday = 40%\nnight = 20%\n";
+            s.Apply(Config.Parse(DayNight));
+            Eq("1:60% 2:40%", Sent(), "by day");
+            s.HoldBrightness(one.Id, 80);
+            s.ManualBrightness(two.Id, 5);
+            full[one.Handle] = full[two.Handle] = "film";
+            look();
+            Eq("2:50%", Sent(), "full screen: the scene's brightness stays, the other changes");
+            full.Clear();
+            look();
+            Eq("2:5%", Sent(), "and afterwards");
+            now = now.AddHours(11);
+            s.Tick();
+            Eq("2:20%", Sent(), "night: only the one set by hand gives way");
+            full[one.Handle] = "film";
+            look();
+            True(s.Resume(), "back to normal, still full screen");
+            look();
+            Eq("1:30% 2:20% 1:50%", Sent(), "the schedule, then full screen as set");
+            s.HoldBrightness(one.Id, 70);
+            full.Clear();
+            look();
+            Eq("", Sent(), "a scene chosen during a film stays after it");
+            s.ManualBrightness(one.Id, 65);
+            now = now.AddHours(10);
+            s.Tick();
+            Eq("1:60% 2:40%", Sent(), "changed by hand after the scene: the next morning changes it again");
+            s.Apply(Config.Parse("[display]\nschedule = off\n"));
+            True(!s.Resume(), "no schedule to go back to");
+            Sent();
+            s = new DisplayScheduler();
+            s.DisplaysNow = delegate { return new List<Display> { one }; };
+            s.FindFullScreen = delegate { return full; };
+            s.SendBrightness = delegate(Display d, int pct) { sent.Add(d.Number + ":" + pct + "%"); };
+            s.SendWarmth = delegate(Display d, int k) { sent.Add(d.Number + ":" + k + "K"); };
+            s.Apply(Config.Parse("[display]\nfull_screen = 100%\n"));
+            s.ManualBrightness(one.Id, 60);
 
             // Quitting during a video.
             full[one.Handle] = "game";

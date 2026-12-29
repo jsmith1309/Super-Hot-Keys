@@ -9,15 +9,28 @@ namespace SuperHotKey
     // The actions behind the brightness / monitor shortcuts. UI thread.
     internal static class DisplayActions
     {
+        // Replaced in tests.
+        internal static Action<Display, int, Action<bool>> Send = MonitorControl.SetBrightness;
+
+        // Back to what the day/night schedule says.
+        public static void Auto()
+        {
+            bool scheduled = DisplayScheduler.Current != null && DisplayScheduler.Current.Resume();
+            TrayApp.Notify(scheduled ? "Brightness: by the day/night schedule" : "Brightness: stays, the day/night schedule is off");
+        }
+
         // relative: change by value (0 = the configured step, sign from 'up'); else set to value.
-        public static void Brightness(int value, bool relative, bool all)
+        // monitor: its number, or 0 for the one under the pointer.
+        public static void Brightness(int value, bool relative, bool all, int monitor = 0)
         {
             List<Display> targets;
             using (new DpiScope())
             {
                 List<Display> displays = Displays.All();
-                targets = all ? displays : new List<Display> { Displays.AtCursor(displays) };
+                targets = all ? displays : monitor > 0 ? displays.FindAll(delegate(Display x) { return x.Number == monitor; }) : new List<Display> { Displays.AtCursor(displays) };
             }
+            if (targets.Count == 0) TrayApp.Notify("Monitor " + monitor + " is off");
+            bool scene = Scenes.Running;
             foreach (Display d in targets)
             {
                 Display shown = d;
@@ -31,9 +44,15 @@ namespace SuperHotKey
                 }
                 else
                 {
-                    if (DisplayScheduler.Current != null) DisplayScheduler.Current.ManualBrightness(d.Id, value);
-                    MonitorControl.SetBrightness(d, value, delegate(bool ok)
+                    if (DisplayScheduler.Current != null)
                     {
+                        if (scene) DisplayScheduler.Current.HoldBrightness(d.Id, value);
+                        else DisplayScheduler.Current.ManualBrightness(d.Id, value);
+                    }
+                    if (scene) TrayApp.Notify(string.Format("{0}: brightness {1}%", d.Label, value)); // with the scene's other messages
+                    Send(d, value, delegate(bool ok)
+                    {
+                        if (ok && scene) return;
                         TrayApp.Notify(ok ? string.Format("{0}: brightness {1}%", shown.Label, value) : shown.Name + " doesn't accept brightness changes");
                     });
                 }

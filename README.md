@@ -36,6 +36,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+Shift+1` to `4` | Quarters: top left, top right, bottom left, bottom right (upright: four strips, top to bottom) |
 | `CapsLock+Shift+F1` / `F2` / `F3` | Save where all open windows are, as layout 1, 2 or 3 |
 | `CapsLock+F1` / `F2` / `F3` | Put the open windows back as saved in layout 1, 2 or 3 |
+| `CapsLock+F5` / `F6` / `F7` / `F8` | Scenes: Work, Evening, Film, Back to normal (see [Scenes](#scenes)) |
 | `CapsLock+A` | Keep awake: on/off |
 | `CapsLock+A+H` / `+1` / `+2` | Keep awake for 30 min / 1 h / 2 h (hold CapsLock and A, then tap H, 1 or 2) |
 | `CapsLock+Shift+V` | Paste the clipboard with any mix of changes: tick options (click, or press the underlined letter; the menu stays open), then **Paste** (P). Options: trimmed, one line, remove hard returns, remove blank lines; one case (UPPER, lower, Title, Sentence); bullet or numbered list. They're applied in that order, the top line previews the result, and your ticks are remembered |
@@ -96,16 +97,18 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
 | `sleep`, `screens_off`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
 | `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen. Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
-| `layout` | the name of a layout to put back, or `save` and a name to save one | `layout 1`, `layout save work` |
+| `layout` | the name of a layout to put back, `save` and a name to save one, or `open` and a name to also open the apps that are missing | `layout 1`, `layout save work`, `layout open work` |
+| `scene` | the name of a `[scene: NAME]` section | `scene Work` |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
-| `keep_awake` | nothing (on/off), or minutes | `keep_awake 30` |
+| `keep_awake` | nothing (on/off), minutes, or `off` | `keep_awake 30` |
 | `paste_menu`, `window_hopper`, `monitor_windows`, `rescue_windows`, `minimize_monitor`, `jump_pointer`, `lock_pointer` | none | |
 | `color_picker` | optional `hex` (default) or `rgb` | `color_picker rgb` |
 | `swap_windows` | nothing, or `all` | `swap_windows all` |
 | `screenshot_monitor` | optional folder to save to | `screenshot_monitor "D:\Shots"` |
-| `brightness` | `+` or `-` (by `brightness_step`), `+N`, `-N` or a percentage; then optionally `all` | `brightness +`, `brightness 50% all` |
-| `display_panel`, `monitor_power`, `dim_other`, `next_wallpaper` | none | |
-| `eye_break` | nothing (a break now), or `toggle` (eye breaks on/off) | `eye_break toggle` |
+| `brightness` | `+` or `-` (by `brightness_step`), `+N`, `-N` or a percentage; then optionally `all` or `monitor N`. Or `auto`: back to the day/night schedule | `brightness +`, `brightness 50% all`, `brightness 40% monitor 2` |
+| `dim_other` | nothing (on/off), `on` or `off` | `dim_other off` |
+| `display_panel`, `monitor_power`, `next_wallpaper` | none | |
+| `eye_break` | nothing (a break now), `toggle` (eye breaks on/off), `pause` (optionally with minutes) or `resume` | `eye_break pause 90` |
 
 **Chords:** modifiers plus two keys held together, e.g. `Caps+A+H`: hold CapsLock and A, then press H. When A has chords, `Caps+A` on its own runs when you let go of A without pressing a second key. Press the first key (A) before the second; if H lands first, it does its own thing (here: Left arrow).
 
@@ -127,6 +130,26 @@ In `[snippets]`, each line is a trigger in quotes, then the text to type in its 
 ```
 
 The trigger fires as soon as its last character is typed (no space needed), so start triggers with a character you don't otherwise type that way, such as `;`. Snippets don't fire while Ctrl, Alt or Win is held. If you click somewhere else mid-trigger and then finish it, the wrong characters may be deleted; just type it again.
+
+### Scenes
+
+A `[scene: NAME]` section holds several actions, one per line, that run from top to bottom with one shortcut (`scene NAME`):
+
+```ini
+[keys]
+Caps+F5 = scene Work
+
+[scene: Work]
+layout open 1            ; open what's missing and arrange the windows
+dim_other off
+brightness 60% monitor 1
+brightness 40% monitor 2
+```
+
+- Use the forms that set something (`dim_other off`, `keep_awake 180`, `eye_break pause 180`), not the ones that switch it, so that running a scene twice does no harm.
+- **Brightness set by a scene stays**, through the parts of the day/night schedule and `full_screen` too, until you change it yourself, another scene does, or `brightness auto` goes back to the schedule. Warmth goes on by the schedule.
+- `eye_break pause` doesn't change `keys.ini`: breaks come back after the minutes given, with `eye_break resume`, by clicking *Eye breaks* in the tray menu, or after a restart.
+- All actions work in a scene except `mouse_key`, `remap`, `reload` and `scene`. If one fails, the others still run, and the message at the end says what happened.
 
 ### Reference lists
 
@@ -305,6 +328,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] Tray > *Displays* > *Line up the monitors for the pointer*: a line on each monitor; dragging, the wheel and the arrow keys move the second one, *Save* keeps it, Esc cancels. The pointer then crosses level, both ways and along the whole edge, also while dragging a window; not with `CapsLock+X` on.
 - [ ] Tray > *Displays* > *Sticky edge between the monitors*: the pointer stops at the edge and crosses when pushed further, or at once with Ctrl held; it still moves up and down along the edge.
 - [ ] Close two apps of a saved layout and press its shortcut: they're named, not started. Press it again: each opens once, in its place.
+- [ ] `Caps+F5` to `F8`: each scene does what its section says, with one message; pressing it twice changes nothing more.
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

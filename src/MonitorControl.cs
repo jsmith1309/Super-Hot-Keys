@@ -483,7 +483,7 @@ namespace SuperHotKey
 
     // The day/night schedule (like screen-tint apps): each monitor with a [display: Monitor N] section gets its
     // day and night brightness and warmth, fading between them. A manual change (hotkey or
-    // slider) stays until the next part of the schedule begins. With full_screen set, a monitor
+    // slider) stays until the next part of the schedule begins, one by a scene until it's changed. With full_screen set, a monitor
     // showing a game or video full screen has neutral colours and that brightness meanwhile. UI thread.
     internal sealed class DisplayScheduler
     {
@@ -493,6 +493,7 @@ namespace SuperHotKey
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly Dictionary<string, int> segmentSeen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> brightnessManual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> held = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // brightness set by a scene
         private readonly HashSet<string> warmthManual = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> appliedBrightness = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> desiredWarmth = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -513,6 +514,7 @@ namespace SuperHotKey
         internal Func<List<Display>, Dictionary<IntPtr, string>> FindFullScreen = delegate(List<Display> all) { using (new DpiScope()) return FullScreen.Find(all); };
         internal Action<Display, int> SendBrightness = delegate(Display d, int pct) { MonitorControl.SetBrightness(d, pct, null); };
         internal Action<Display, int> SendWarmth = MonitorControl.SetWarmth;
+        internal Func<DateTime> TimeNow = delegate { return DateTime.Now; };
 
         public DisplayScheduler()
         {
@@ -539,6 +541,7 @@ namespace SuperHotKey
                 appliedBrightness.Clear();
                 segmentSeen.Clear();
                 brightnessManual.Clear();
+                held.Clear();
                 warmthManual.Clear();
             }
             watch.Enabled = c.FullScreenBrightness >= 0;
@@ -573,7 +576,8 @@ namespace SuperHotKey
             s.Name = d.Name;
             int ours;
             if (!appliedBrightness.TryGetValue(d.Id, out ours)) ours = brightnessManual.Contains(d.Id) ? MonitorControl.KnownBrightness(d.Id) : -1;
-            s.Before = MonitorControl.IsPoweredOff(d.Id) ? -1 : ours;
+            // A scene chose the brightness, for the film too.
+            s.Before = MonitorControl.IsPoweredOff(d.Id) || held.Contains(d.Id) ? -1 : ours;
             if (s.Before >= 0 && s.Before != config.FullScreenBrightness) SendBrightness(d, config.FullScreenBrightness);
             // Once, not every tick: a game may set its own colours.
             if (desiredWarmth.ContainsKey(d.Id)) SendWarmth(d, 6500);
@@ -643,7 +647,7 @@ namespace SuperHotKey
                     nightStart = set;
                 }
             }
-            DateTime now = DateTime.Now;
+            DateTime now = TimeNow();
             return DisplayMath.NightFactor(now.Hour * 60 + now.Minute, dayStart, nightStart, c.FadeMinutes, out segment);
         }
 
@@ -678,7 +682,36 @@ namespace SuperHotKey
             FullState s = FullOn(id);
             if (s != null && s.Before >= 0) return;
             brightnessManual.Add(id);
+            held.Remove(id);
             appliedBrightness[id] = pct;
+        }
+
+        // Set by a scene: stays, whatever the schedule or a full screen film does, until you change it.
+        public void HoldBrightness(string id, int pct)
+        {
+            FullState s = FullOn(id);
+            if (s != null) s.Before = -1;
+            brightnessManual.Add(id);
+            held.Add(id);
+            appliedBrightness[id] = pct;
+        }
+
+        // Manual changes and scenes give way to the schedule. False if there's no schedule.
+        public bool Resume()
+        {
+            if (config == null || config.Schedule == ScheduleMode.Off) { held.Clear(); return false; }
+            foreach (FullState s in fullScreen.Values)
+            {
+                // If it's still full screen, the next looks notice.
+                s.On = false;
+                s.Different = 0;
+            }
+            brightnessManual.Clear();
+            held.Clear();
+            warmthManual.Clear();
+            appliedBrightness.Clear();
+            Tick();
+            return true;
         }
 
         public void ManualWarmth(string id, int kelvin)
@@ -706,7 +739,7 @@ namespace SuperHotKey
                     {
                         // A new part of the schedule: manual changes give way to it.
                         segmentSeen[d.Id] = segment;
-                        brightnessManual.Remove(d.Id);
+                        if (!held.Contains(d.Id)) brightnessManual.Remove(d.Id);
                         warmthManual.Remove(d.Id);
                     }
                     if (!full && !brightnessManual.Contains(d.Id) && !MonitorControl.IsPoweredOff(d.Id))

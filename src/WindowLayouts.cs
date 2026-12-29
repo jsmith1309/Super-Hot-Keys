@@ -118,10 +118,10 @@ namespace SuperHotKey
         private static string asked;    // the layout whose missing apps the last message offered to open
         private static int askedAt;
 
-        // keys: the shortcut that was pressed.
-        public static void Restore(string name, string keys, string saveKeys)
+        // keys: the shortcut that was pressed. openNow: open the missing apps without asking.
+        public static void Restore(string name, string keys, string saveKeys, bool openNow = false)
         {
-            bool open = asked == name && unchecked(Environment.TickCount - askedAt) < AskedMs;
+            bool open = openNow || asked == name && unchecked(Environment.TickCount - askedAt) < AskedMs;
             asked = null;
             List<LayoutWindow> saved;
             try

@@ -34,6 +34,15 @@ namespace SuperHotKey
         public Action<IHost, Binding, Phase> Run;  // called on the hook thread: must only queue work
     }
 
+    internal struct LayoutCall
+    {
+        public bool Save, Open; // Open: also open the apps that are missing, without asking
+        public string Name;
+
+        public LayoutCall(string name, bool save, bool open) { Name = name; Save = save; Open = open; }
+        public override string ToString() { return (Save ? "save " : Open ? "open " : "") + Name; }
+    }
+
     // The action table: name -> what it does. To add an action, add one Register call below.
     internal static class Actions
     {
@@ -230,27 +239,35 @@ namespace SuperHotKey
             };
 
             // layout NAME: puts the open windows back as saved. layout save NAME: saves them.
-            d = Register("layout", "layout [save] NAME  (put the open windows back where they were in layout NAME; save = remember where they are now)", delegate(IHost h, Binding b, Phase p)
+            d = Register("layout", "layout [save|open] NAME  (put the open windows back where they were in layout NAME; save = remember where they are now; open = also open the apps that are missing)", delegate(IHost h, Binding b, Phase p)
             {
                 if (p != Phase.Down) return;
-                KeyValuePair<bool, string> l = (KeyValuePair<bool, string>)b.Data;
+                LayoutCall l = (LayoutCall)b.Data;
                 h.Ui(delegate
                 {
-                    if (l.Key) { WindowLayouts.Save(l.Value); return; }
-                    Binding save = h.Settings.Bindings.Find(delegate(Binding x) { return x.Action == "layout" && x.Data.Equals(new KeyValuePair<bool, string>(true, l.Value)); });
-                    WindowLayouts.Restore(l.Value, b.Combo, save == null ? null : save.Combo);
+                    if (l.Save) { WindowLayouts.Save(l.Name); return; }
+                    Binding save = h.Settings.Bindings.Find(delegate(Binding x) { return x.Action == "layout" && x.Data.Equals(new LayoutCall(l.Name, true, false)); });
+                    WindowLayouts.Restore(l.Name, b.Combo, save == null ? null : save.Combo, l.Open);
                 });
             });
             d.Validate = delegate(Binding b)
             {
                 string[] words = b.Args.ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                bool save = words.Length > 0 && words[0] == "save";
-                string name = string.Join(" ", words, save ? 1 : 0, words.Length - (save ? 1 : 0));
+                bool save = words.Length > 0 && words[0] == "save", open = words.Length > 0 && words[0] == "open";
+                int skip = save || open ? 1 : 0;
+                string name = string.Join(" ", words, skip, words.Length - skip);
                 if (name.Length == 0) return "missing layout name, e.g. layout 1 or layout save 1";
                 if (name.IndexOfAny(new[] { '[', ']' }) >= 0) return "a layout name can't have [ or ]";
-                b.Data = new KeyValuePair<bool, string>(save, name);
+                b.Data = new LayoutCall(name, save, open);
                 return null;
             };
+
+            // scene NAME: runs the lines of [scene: NAME] (whether there is one is checked after reading the whole file).
+            d = Register("scene", "scene NAME  (run the actions of the [scene: NAME] section, one after the other)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { Scenes.Run(h, b.Args, b.Combo); });
+            });
+            d.Validate = delegate(Binding b) { return b.Args.Length > 0 ? null : "missing scene name, e.g. scene Work"; };
 
             // show_list NAME: shows the [list: NAME] section of keys.ini at the mouse pointer.
             d = Register("show_list", "show_list NAME  (show the [list: NAME] section, e.g. a keyboard's Fn keys)", delegate(IHost h, Binding b, Phase p)
@@ -261,7 +278,7 @@ namespace SuperHotKey
             });
             d.Validate = delegate(Binding b) { return b.Args.Length == 0 ? "missing list name" : null; };
 
-            d = Register("keep_awake", "keep_awake [MINUTES]  (no number: on/off; a number: on for that many minutes)", delegate(IHost h, Binding b, Phase p)
+            d = Register("keep_awake", "keep_awake [MINUTES|off]  (nothing: on/off; a number: on for that many minutes)", delegate(IHost h, Binding b, Phase p)
             {
                 if (p != Phase.Down) return;
                 int minutes = (int)b.Data;
@@ -270,8 +287,9 @@ namespace SuperHotKey
             d.Validate = delegate(Binding b)
             {
                 int minutes = 0;
+                if (b.Args.ToLowerInvariant() == "off") { b.Data = -1; return null; }
                 if (b.Args.Length > 0 && (!int.TryParse(b.Args, out minutes) || minutes < 1 || minutes > 7 * 24 * 60))
-                    return "expected a number of minutes (1 to 10080), or nothing for on/off";
+                    return "expected a number of minutes (1 to 10080), off, or nothing for on/off";
                 b.Data = minutes;
                 return null;
             };
@@ -346,29 +364,37 @@ namespace SuperHotKey
             });
 
             // brightness +10 | -10 | + | - | 50  [all]: the monitor under the pointer, or all monitors.
-            d = Register("brightness", "brightness +N|-N|+|-|N [all]  (+/- alone use brightness_step; all = every monitor)", delegate(IHost h, Binding b, Phase p)
+            d = Register("brightness", "brightness +N|-N|+|-|N [all|monitor N]  (+/- alone use brightness_step; all = every monitor; brightness auto = back to the day/night schedule)", delegate(IHost h, Binding b, Phase p)
             {
                 if (p == Phase.Up) return;
-                int[] a = (int[])b.Data; // value, relative (1/0), all (1/0), sign for the default step
+                int[] a = (int[])b.Data; // value, relative (1/0), all (1/0), sign for the default step, monitor (0 = under the pointer)
+                if (a == null) { if (p == Phase.Down) h.Ui(DisplayActions.Auto); return; }
                 h.Ui(delegate
                 {
                     int value = a[0];
                     if (a[1] == 1 && value == 0) value = a[3] * h.Settings.BrightnessStep;
-                    DisplayActions.Brightness(value, a[1] == 1, a[2] == 1);
+                    DisplayActions.Brightness(value, a[1] == 1, a[2] == 1, a[4]);
                 });
             });
             d.Repeats = true;
             d.Validate = delegate(Binding b)
             {
+                if (b.Args.ToLowerInvariant() == "auto") { b.Data = null; return null; }
                 List<string> parts = Config.SplitArgs(b.Args);
                 bool all = parts.RemoveAll(delegate(string s) { return s.Equals("all", StringComparison.OrdinalIgnoreCase); }) > 0;
-                if (parts.Count != 1) return "expected +10, -10, +, - or a percentage like 50, then optionally all";
+                int monitor = 0;
+                if (!all && parts.Count == 3 && parts[1].Equals("monitor", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!int.TryParse(parts[2], out monitor) || monitor < 1) return "expected a monitor's number, like brightness 50% monitor 2";
+                    parts.RemoveRange(1, 2);
+                }
+                if (parts.Count != 1) return "expected +10, -10, +, - or a percentage like 50, then optionally all or monitor 2; or auto";
                 string v = parts[0];
                 int n;
-                if (v == "+") { b.Data = new int[] { 0, 1, all ? 1 : 0, 1 }; return null; }
-                if (v == "-") { b.Data = new int[] { 0, 1, all ? 1 : 0, -1 }; return null; }
-                if ((v.StartsWith("+") || v.StartsWith("-")) && int.TryParse(v, out n) && n != 0 && Math.Abs(n) <= 100) { b.Data = new int[] { n, 1, all ? 1 : 0, Math.Sign(n) }; return null; }
-                if (int.TryParse(v.TrimEnd('%'), out n) && n >= 0 && n <= 100) { b.Data = new int[] { n, 0, all ? 1 : 0, 0 }; return null; }
+                if (v == "+") { b.Data = new int[] { 0, 1, all ? 1 : 0, 1, monitor }; return null; }
+                if (v == "-") { b.Data = new int[] { 0, 1, all ? 1 : 0, -1, monitor }; return null; }
+                if ((v.StartsWith("+") || v.StartsWith("-")) && int.TryParse(v, out n) && n != 0 && Math.Abs(n) <= 100) { b.Data = new int[] { n, 1, all ? 1 : 0, Math.Sign(n), monitor }; return null; }
+                if (int.TryParse(v.TrimEnd('%'), out n) && n >= 0 && n <= 100) { b.Data = new int[] { n, 0, all ? 1 : 0, 0, monitor }; return null; }
                 return "expected +10, -10, +, - or a percentage like 50";
             };
 
@@ -384,11 +410,18 @@ namespace SuperHotKey
             });
             d.Validate = NoArgs;
 
-            d = Register("dim_other", "dim_other  (dim the monitors the pointer isn't on, unless something is full screen there; again to stop)", delegate(IHost h, Binding b, Phase p)
+            d = Register("dim_other", "dim_other [on|off]  (dim the monitors the pointer isn't on, unless something is full screen there; again to stop)", delegate(IHost h, Binding b, Phase p)
             {
-                if (p == Phase.Down) h.Ui(DimOverlay.Toggle);
+                if (p != Phase.Down) return;
+                if (b.Data == null) h.Ui(DimOverlay.Toggle);
+                else h.Ui(delegate { DimOverlay.Set((bool)b.Data); });
             });
-            d.Validate = NoArgs;
+            d.Validate = delegate(Binding b)
+            {
+                string a = b.Args.ToLowerInvariant();
+                b.Data = a == "on" ? true : a == "off" ? (object)false : null;
+                return a.Length == 0 || b.Data != null ? null : "expected on, off, or nothing to switch";
+            };
 
             d = Register("next_wallpaper", "next_wallpaper  (a new picture on each monitor that has a wallpaper folder)", delegate(IHost h, Binding b, Phase p)
             {
@@ -396,9 +429,15 @@ namespace SuperHotKey
             });
             d.Validate = NoArgs;
 
-            d = Register("eye_break", "eye_break [now|toggle]  (take an eye break now, or turn eye breaks on/off)", delegate(IHost h, Binding b, Phase p)
+            d = Register("eye_break", "eye_break [now|toggle|pause [MINUTES]|resume]  (take an eye break now, turn eye breaks on/off, or pause them for now)", delegate(IHost h, Binding b, Phase p)
             {
                 if (p != Phase.Down) return;
+                if (b.Data is int)
+                {
+                    int minutes = (int)b.Data;
+                    h.Ui(delegate { if (minutes < 0) EyeBreaks.Resume(); else EyeBreaks.Pause(minutes); });
+                    return;
+                }
                 bool toggle = (bool)b.Data;
                 h.Ui(delegate { if (toggle) h.ToggleEyeBreaks(); else EyeBreaks.BreakNow(); });
             });
@@ -407,7 +446,11 @@ namespace SuperHotKey
                 string a = b.Args.ToLowerInvariant();
                 if (a.Length == 0 || a == "now") { b.Data = false; return null; }
                 if (a == "toggle") { b.Data = true; return null; }
-                return "expected now or toggle";
+                if (a == "resume") { b.Data = -1; return null; }
+                if (a == "pause") { b.Data = 0; return null; }
+                int minutes;
+                if (a.StartsWith("pause ") && int.TryParse(a.Substring(6).Trim(), out minutes) && minutes >= 1 && minutes <= 7 * 24 * 60) { b.Data = minutes; return null; }
+                return "expected now, toggle, pause, pause and a number of minutes, or resume";
             };
 
             d = Register("lock_pointer", "lock_pointer  (keep the pointer on its monitor; again to free it)", delegate(IHost h, Binding b, Phase p)
