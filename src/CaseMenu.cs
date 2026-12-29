@@ -385,15 +385,21 @@ namespace SuperHotKey
 
         // Copies the selection in the active window and returns it (null, with a message, if
         // nothing was selected). The clipboard is put back as it was.
-        public static string CopySelection()
+        // orJustCopied: in a terminal, text that was copied there in the last minute will do too.
+        // Programs that handle the mouse themselves (Claude Code, for one) copy what you select at
+        // once, and the terminal knows of no selection.
+        public static string CopySelection(bool orJustCopied = false)
         {
+            IntPtr hwnd = Native.GetForegroundWindow();
+            bool terminal = IsTerminal(hwnd);
             Saved saved = Save();
             if (saved == null) { TrayApp.Notify(Busy); return null; }
             string text = null;
+            copying = true;
             try
             {
                 uint seq = Native.GetClipboardSequenceNumber();
-                Input.CtrlTap('C');
+                Input.CtrlTap(terminal ? VK.Insert : 'C');
                 DateTime until = DateTime.UtcNow.AddMilliseconds(500);
                 while (Native.GetClipboardSequenceNumber() == seq && DateTime.UtcNow < until) Wait(10);
                 if (Native.GetClipboardSequenceNumber() != seq)
@@ -405,10 +411,38 @@ namespace SuperHotKey
             finally
             {
                 Restore(saved);
+                copying = false;
             }
+            if (string.IsNullOrEmpty(text) && orJustCopied && terminal && JustCopied(hwnd, copiedIn, copiedAt, Environment.TickCount)) text = GetText();
             if (!string.IsNullOrEmpty(text)) return text;
             TrayApp.Notify("No text is selected");
             return null;
+        }
+
+        private static bool copying;
+        private static IntPtr copiedIn;     // the window in front when something was last copied
+        private static int copiedAt;
+
+        // Windows says the clipboard has changed. Only when and where is kept, never the text.
+        public static void Changed()
+        {
+            if (copying || Native.GetClipboardOwner() == Owner) return; // our own copying and putting back
+            copiedIn = Native.IsClipboardFormatAvailable(ExcludeFormat) ? IntPtr.Zero : Native.GetForegroundWindow(); // not passwords
+            copiedAt = Environment.TickCount;
+        }
+
+        internal static bool JustCopied(IntPtr hwnd, IntPtr where, int at, int now)
+        {
+            return hwnd != IntPtr.Zero && where == hwnd && unchecked((uint)(now - at)) <= 60000;
+        }
+
+        // In a terminal, Ctrl+C with nothing selected stops the program that's running there. Ctrl+Insert
+        // copies too, and does nothing without a selection.
+        internal static bool IsTerminal(IntPtr hwnd)
+        {
+            StringBuilder name = new StringBuilder(64);
+            Native.GetClassName(hwnd, name, name.Capacity);
+            return Array.IndexOf(new[] { "CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass", "mintty" }, name.ToString()) >= 0;
         }
 
         // Pastes text into the active window, then puts the clipboard back as it was.
@@ -437,7 +471,7 @@ namespace SuperHotKey
 
         public static void SearchSelection(string urlTemplate)
         {
-            string text = CopySelection();
+            string text = CopySelection(true);
             if (text == null) return;
             text = text.Trim();
             if (text.Length == 0) return;

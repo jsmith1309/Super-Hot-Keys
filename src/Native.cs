@@ -176,6 +176,17 @@ namespace SuperHotKey
         [DllImport("user32.dll")]
         public static extern uint GetClipboardSequenceNumber();
 
+        public const int WM_CLIPBOARDUPDATE = 0x031D;
+
+        [DllImport("user32.dll")]
+        public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetClipboardOwner();
+
+        [DllImport("user32.dll")]
+        public static extern bool IsClipboardFormatAvailable(uint format);
+
         public const uint CF_UNICODETEXT = 13;
         public const uint GMEM_MOVEABLE = 0x0002;
 

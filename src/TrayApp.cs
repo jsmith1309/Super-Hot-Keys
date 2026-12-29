@@ -51,6 +51,7 @@ namespace SuperHotKey
             anchor = new AnchorForm();
             IntPtr unused = anchor.Handle; // create the window now, so Ui() works at once
             ClipTools.Owner = anchor.Handle;
+            Native.AddClipboardFormatListener(anchor.Handle);
             Power.Attach(anchor.Handle);
 
             input = new InputQueue();
@@ -820,6 +821,7 @@ namespace SuperHotKey
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Native.WM_POWERBROADCAST && m.WParam.ToInt64() == Native.PBT_POWERSETTINGCHANGE) Power.SettingChanged(m.LParam);
+            if (m.Msg == Native.WM_CLIPBOARDUPDATE) ClipTools.Changed();
             base.WndProc(ref m);
         }
 

@@ -361,6 +361,27 @@ namespace SuperHotKey
                 return "expected nothing, or all";
             };
 
+            // note [FILE]: adds the selected text to it. note open [FILE]: opens it.
+            d = Register("note", "note [open] [FILE]  (add the selected text to a notes file, with the date and time; open = open that file; FILE defaults to Documents\\Quick notes.txt)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p != Phase.Down) return;
+                KeyValuePair<bool, string> n = (KeyValuePair<bool, string>)b.Data;
+                h.Ui(delegate
+                {
+                    if (!n.Key) { Notes.AddSelection(n.Value); return; }
+                    Binding add = h.Settings.Bindings.Find(delegate(Binding x) { return x.Action == "note" && x.Data.Equals(new KeyValuePair<bool, string>(false, n.Value)); });
+                    Notes.Open(n.Value, add == null ? null : add.Combo);
+                });
+            });
+            d.Validate = delegate(Binding b)
+            {
+                string a = b.Args;
+                bool open = a.Equals("open", StringComparison.OrdinalIgnoreCase) || a.StartsWith("open ", StringComparison.OrdinalIgnoreCase);
+                string file = Notes.PathOf(open ? a.Substring(4) : a);
+                if (file == null) return "that can't be a file name";
+                b.Data = new KeyValuePair<bool, string>(open, file);
+                return null;
+            };
             d = Register("screenshot_monitor", "screenshot_monitor [FOLDER]  (copy the monitor under the pointer; also save it to FOLDER)", delegate(IHost h, Binding b, Phase p)
             {
                 if (p != Phase.Down) return;

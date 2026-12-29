@@ -31,6 +31,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Paste as plain text | `Caps+V` |
 | Paste with any mix of changes: trimmed, one line, remove hard returns, remove blank lines, case, bullet or numbered list (with a live preview) | `Caps+Shift+V` |
 | Google the selected text | `Caps+G` |
+| Quick note: add the selected text to a notes file, with the date and time / open the notes | `Caps+N` / `Caps+Shift+N` |
 | Copy the colour under the pointer (`#RRGGBB`) | `Caps+C` |
 | The clipboard is always put back afterwards, and temporary contents stay out of Win+V history | automatic |
 

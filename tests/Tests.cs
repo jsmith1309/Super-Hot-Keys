@@ -37,6 +37,7 @@ namespace SuperHotKey.Tests
             Run("app rules", AppRuleTests);
             Run("window layouts", LayoutTests);
             Run("always open here", RuleHereTests);
+            Run("quick notes", NoteTests);
             Run("scenes", SceneTests);
             Run("the taskbar's room", TaskbarTests);
             Run("smooth crossing", CrossingTests);
@@ -539,6 +540,58 @@ namespace SuperHotKey.Tests
         {
             Native.RECT r;
             return TaskbarSpace.Missing(screen, work, bar, out r) ? Corners(r) : "-";
+        }
+
+        private static void NoteTests()
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            Eq(System.IO.Path.Combine(docs, "Quick notes.txt"), Notes.PathOf(""), "the usual file");
+            Eq(System.IO.Path.Combine(docs, "My ideas.txt"), Notes.PathOf(" \"My ideas\" "), "a name");
+            Eq("C:\\N\\a.md", Notes.PathOf("\"C:\\N\\a.md\""), "a full path");
+            True(Notes.PathOf("a|b") == null && Notes.PathOf("a*") == null && Notes.PathOf("C:\\N\\") == null, "not a file");
+            Config c = Config.Parse("[keys]\nCaps+N = note ; Add\nCaps+Shift+N = note open ; Open\nCaps+Y = note opening hours\nCaps+U = note OPEN Ideas\nCaps+E = note a?b\n");
+            Eq("False Quick notes.txt, True Quick notes.txt, False opening hours.txt, True Ideas.txt", string.Join(", ", c.Bindings.ConvertAll(delegate(Binding b)
+            {
+                KeyValuePair<bool, string> n = (KeyValuePair<bool, string>)b.Data;
+                return n.Key + " " + System.IO.Path.GetFileName(n.Value);
+            }).ToArray()), "add and open");
+            Eq(1, c.Errors.Count, "a wrong name is reported");
+
+            IntPtr w = new IntPtr(7);
+            True(ClipTools.JustCopied(w, w, int.MaxValue - 10, int.MinValue + 50000), "copied in this window just now (the clock wraps round)");
+            True(!ClipTools.JustCopied(w, w, 1000, 61001), "too long ago");
+            True(!ClipTools.JustCopied(w, new IntPtr(8), 1000, 1001) && !ClipTools.JustCopied(IntPtr.Zero, IntPtr.Zero, 0, 1), "copied in another window");
+
+            Eq("  a\r\n\r\nb", Notes.Clean("\n \r\n  a\n\rb  \r\n\r\n"), "tidied");
+            Eq("one two", Notes.Preview("one\r\ntwo"), "the message, on one line");
+            True(Notes.Preview(new string('x', 200)).Length == 61, "and not too long");
+
+            DateTime t = new DateTime(2026, 12, 9, 7, 5, 0);
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "shk-notes-" + Guid.NewGuid().ToString("N")), file = System.IO.Path.Combine(dir, "sub", "n.txt");
+            try
+            {
+                Notes.Add(file, "\u20b9 one", t);
+                Notes.Add(file, "two\r\nlines", t.AddHours(12));
+                Eq("09 Dec 2026, 07:05\r\n\u20b9 one\r\n\r\n09 Dec 2026, 19:05\r\ntwo\r\nlines\r\n", System.IO.File.ReadAllText(file), "two notes, in a new folder");
+                System.IO.File.WriteAllText(file, "mine, no line end", new System.Text.UnicodeEncoding(false, true));
+                Notes.Add(file, "\u20b9", t);
+                byte[] bytes = System.IO.File.ReadAllBytes(file);
+                Eq("\uFEFFmine, no line end\r\n\r\n09 Dec 2026, 07:05\r\n\u20b9\r\n", System.Text.Encoding.Unicode.GetString(bytes), "a file in another encoding keeps it");
+                System.IO.File.WriteAllText(file, "x\n", new System.Text.UTF8Encoding(true));
+                Notes.Add(file, "y", t);
+                Eq("x\n\r\n09 Dec 2026, 07:05\r\ny\r\n", System.IO.File.ReadAllText(file), "UTF-8 with a mark");
+                bool refused = false;
+                using (new System.IO.FileStream(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None))
+                {
+                    try { Notes.Add(file, "z", t); }
+                    catch (System.IO.IOException) { refused = true; }
+                }
+                True(refused && System.IO.File.ReadAllText(file).EndsWith("y\r\n"), "in use by another program: an error, and nothing lost");
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
         }
 
         private static void RuleHereTests()

@@ -26,6 +26,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+H/J/K/L` | ← ↓ ↑ → (hold Shift or Ctrl too to select or jump by word) |
 | `CapsLock+V` | Paste as plain text |
 | `CapsLock+G` | Google the selected text |
+| `CapsLock+N` / `CapsLock+Shift+N` | Add the selected text to your notes, with the date and time / open the notes |
 | `CapsLock+T` | Always on top: on/off for the active window |
 | `CapsLock+M` | Move the active window to the next monitor (a snapped window keeps its position there) |
 | `CapsLock+Shift+M` | Always open this app here: writes its [app rule](#app-rules-where-an-app-opens). Again within 10 seconds: undo |
@@ -96,6 +97,7 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `case_menu` | none | |
 | `paste_plain` | none | |
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
+| `note` | nothing (`Quick notes.txt` in Documents), a file name in Documents or a full path; with `open` in front, opens that file | `note`, `note Ideas`, `note open Ideas` |
 | `sleep`, `screens_off`, `pause`, `reload`, `topmost`, `next_monitor`, `app_rule` | none | |
 | `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen (`12.5` is fine). Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
 | `layout` | the name of a layout to put back, `save` and a name to save one, or `open` and a name to also open the apps that are missing | `layout 1`, `layout save work`, `layout open work` |
@@ -151,6 +153,15 @@ brightness 40% monitor 2
 - **Brightness set by a scene stays**, through the parts of the day/night schedule and `full_screen` too, until you change it yourself, another scene does, or `brightness auto` goes back to the schedule. Warmth goes on by the schedule.
 - `eye_break pause` doesn't change `keys.ini`: breaks come back after the minutes given, with `eye_break resume`, by clicking *Eye breaks* in the tray menu, or after a restart.
 - All actions work in a scene except `mouse_key`, `remap`, `reload` and `scene`. If one fails, the others still run, and the message at the end says what happened.
+
+### Quick notes
+
+`note` adds the selected text to the end of a text file, under the date and time. `note open` opens it in your usual program for text files.
+
+- The file is `Quick notes.txt` in Documents; `note Ideas` uses `Ideas.txt` there, and a full path works too. So several shortcuts can fill several files.
+- What's in the file already is never changed. The clipboard is left as it was, and the text doesn't go into the log.
+- In a terminal, programs that handle the mouse themselves (such as Claude Code) copy text as you select it, and the terminal has no selection. `note` and `google` then use the text copied in that window in the last minute.
+- If the notes are open in an editor while you add one, reload them there before you type and save, or the editor may save its older copy over the new note.
 
 ### Reference lists
 
@@ -332,6 +343,8 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] Close two apps of a saved layout and press its shortcut: they're named, not started. Press it again: each opens once, in its place.
 - [ ] `Caps+F5` to `F8`: each scene does what its section says, with one message; pressing it twice changes nothing more.
 - [ ] `CapsLock+Shift+M` on a snapped window: the message names the place, and the app opens there next time. Again: undone.
+- [ ] Select text, `CapsLock+N`: *Note added*. `CapsLock+Shift+N` opens the notes, with it at the end.
+- [ ] In a terminal with nothing selected, `CapsLock+N` and `CapsLock+G` don't stop the program that's running.
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

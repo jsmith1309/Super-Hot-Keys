@@ -23,7 +23,7 @@ namespace SuperHotKey
         public const int LShift = 0xA0, RShift = 0xA1, LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5;
         public const int LWin = 0x5B, RWin = 0x5C;
         public const int Shift = 0x10, Ctrl = 0x11, Alt = 0x12;
-        public const int Backtick = 0xC0;
+        public const int Backtick = 0xC0, Insert = 0x2D;
         public const int Mask = 0xE8; // unassigned; injected to stop Win/Alt opening the Start menu / menu bar
     }
 

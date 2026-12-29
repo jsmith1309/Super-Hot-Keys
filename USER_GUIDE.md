@@ -137,6 +137,8 @@ The changes are always applied in the same order: clean-up first, then case, the
 
 **Google it: Caps+G.** Select text anywhere and press Caps+G to search for it in your browser.
 
+**Quick note: Caps+N.** Select text anywhere and press Caps+N. It's added to `Quick notes.txt` in your Documents folder, with the date and time above it. **Caps+Shift+N** opens your notes; the newest is at the end. In a terminal running a program such as Claude Code, press it within a minute of selecting the text. If you leave the notes open while adding more, reload the file before editing it, or your editor may save its older copy over the new notes.
+
 **Copy a colour: Caps+C.** Point at anything on screen and press Caps+C. The colour is copied as `#RRGGBB`, and a small swatch confirms it.
 
 ---
@@ -445,7 +447,7 @@ The first name is the program's file name without `.exe`, as shown in Task Manag
 
 **Shortcuts for one app only:** put them under a heading with the app's name, e.g. `[keys: notepad]`. They work only while that app is in front.
 
-**Your own list:** add a `[list: My notes]` section with lines like `Ctrl+K = Insert link`. Then show it with a shortcut such as `Caps+N = show_list My notes`.
+**Your own list:** add a `[list: My notes]` section with lines like `Ctrl+K = Insert link`. Then show it with a shortcut such as `Caps+Y = show_list My notes`.
 
 ---
 
