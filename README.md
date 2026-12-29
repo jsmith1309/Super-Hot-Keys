@@ -2,21 +2,60 @@
 
 A small Windows tray app for keyboard shortcuts, written from scratch to replace multiple separate programs/apps/scripts like AutoHotkey, f.lux, multi-monitor manager and many more that I was using to customize my pc. All shortcuts live in one text file, `keys.ini`.
 
-**Using SuperHotKey:** see the [user guide](USER_GUIDE.md) and the one-page [feature list](FEATURES.md). This README is the technical reference (every key name and action, building, the test checklist).
+**New here?** Read on to install it, then see the [user guide](USER_GUIDE.md). There's also a one-page [feature list](FEATURES.md).
 
-- **Left-click** the tray icon (a blue **S**) for the list of every shortcut.
-- **Right-click** it for: Show shortcuts, your reference lists (e.g. Fn keys Shortcuts), Pause, Keep awake, **Start with Windows**, Eye breaks, Take an eye break now, Displays, Wallpaper, Open settings, Reload settings, Exit.
-- **Start with Windows** (a tick in that menu) puts a `SuperHotKey.lnk` shortcut in your Startup folder, so SuperHotKey starts when you log on, with your normal rights. Untick it to remove the shortcut. If you move the exe, untick and tick it again to update the shortcut.
-- **Privacy:** SuperHotKey never records the sequence of the keys you press. All counting of keys is off by default. See [Privacy: what is recorded](#privacy-what-is-recorded).
-- The icon turns **grey** while paused, and gets an **amber dot** while keep-awake is on.
+## What it does
+
+- **CapsLock becomes an extra key:** arrow keys under your fingers, and dozens of shortcuts that don't clash with your apps. Tapped on its own, it's Esc.
+- **Windows:** snap them to halves, thirds and quarters (upright monitors too), save and restore whole [layouts](#window-layouts), and have an app [always open in the same place](#app-rules-where-an-app-opens).
+- **Two monitors:** swap windows, jump the pointer across, dim the screen you're not using, and let the pointer cross [level between monitors](#monitors-brightness-warmth-wallpaper) of different sizes.
+- **Brightness and warmth** for each monitor, with a day/night schedule, and a wallpaper slideshow.
+- **Text:** change case, paste as plain text or with changes, search the selection, collect [quick notes](#quick-notes), and type [snippets](#snippets).
+- **[Scenes](#scenes):** one shortcut for a whole set-up, such as Work, Evening or Film.
+- **[Eye breaks](#eye-breaks)** every 20 minutes, and optional [daily stats](#daily-stats).
+- **[Privacy](#privacy-what-is-recorded):** the sequence of the keys you press is never recorded, and all counting of keys is off by default. SuperHotKey doesn't connect to the internet.
+
+No installer, and nothing extra to install: it's one small program, built with the compiler that comes with Windows.
+
+## Getting started
+
+**You need** Windows 11, or Windows 10 version 1903 or later (they include .NET Framework 4.8). It's developed and tested on Windows 11.
+
+There's no ready-made download: you build the program yourself, which is one double-click.
+
+1. On GitHub, choose **Code** > **Download ZIP**, and unpack it to a folder you can write to, such as `C:\Tools\SuperHotKey` (not *Program Files*: the settings are kept beside the program). Or clone it with git.
+2. Double-click `build.bat` in that folder. It makes `SuperHotKey.exe` in a few seconds; a line with *warning* in it is normal. Windows may ask first whether to run a file from the internet: it's a short text file, so you can look inside it with Notepad.
+3. Start `SuperHotKey.exe`. A blue **S** appears by the clock (perhaps behind the small **^** arrow).
+4. Right-click the **S** and tick **Start with Windows** if you want it to start by itself.
+
+**What changes at once.** Each can be changed in `keys.ini` (tray icon > *Open settings*; then *Reload settings*):
+
+| Change | To undo it |
+|---|---|
+| CapsLock no longer locks capitals: held it's the **Caps** key, tapped it's Esc | `capslock = free` in `[settings]` (the CapsLock shortcuts stop working then) |
+| `` ` `` works as the left mouse button; `` CapsLock+` `` types it | put a `;` before the four `mouse_key` and `type` lines for it |
+| NumLock always stays on, ScrollLock always off | `numlock = free`, `scrolllock = free` |
+| `Win+B` and `Win+T` open the browser and Windows Terminal | put a `;` before those lines |
+| Every 20 minutes the screens go dark for 20 seconds | untick **Eye breaks** in the tray menu |
+
+**Updating:** exit SuperHotKey from the tray icon and keep a copy of your `keys.ini`, as the download contains one too. Unpack the new version over the old one, put your `keys.ini` back, run `build.bat` and start SuperHotKey. Your layouts, notes and stats aren't part of the download, so they stay.
+
+**Removing it:** untick **Start with Windows**, choose **Exit**, and delete the folder.
+
+## The tray icon
+
+- **Left-click** it for the list of every shortcut.
+- **Right-click** it for: Show shortcuts, your reference lists (e.g. Fn keys Shortcuts), Pause, Keep awake, Start with Windows, Eye breaks, Take an eye break now, Displays, Wallpaper, Open settings, Reload settings, Exit.
+- It turns **grey** while paused, and gets an **amber dot** while keep-awake is on.
+- **Start with Windows** puts a `SuperHotKey.lnk` shortcut in your Startup folder, so SuperHotKey starts when you log on, with your normal rights. If you move the exe, untick and tick it again to update the shortcut.
 
 ## Shortcuts (as shipped)
 
 | Shortcut | Does |
 |---|---|
 | Hold `` ` `` | Holds the left mouse button (double-tap = double-click) |
-| Hold `Shift+`` ` `` | Holds the right mouse button |
-| `CapsLock+`` ` `` / `CapsLock+Shift+`` ` `` | Types `` ` `` / `~` |
+| Hold `` Shift+` `` | Holds the right mouse button |
+| `` CapsLock+` `` / `` CapsLock+Shift+` `` | Types `` ` `` / `~` |
 | `CapsLock+Z` | Turn all screens off while the PC stays awake and keeps working; a key or the mouse turns them on |
 | `Win+Shift+F12` | Sleep |
 | `Win+F5` / `Win+F6` | Volume down / up |
@@ -38,7 +77,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+0` | Back to its size and place before snapping |
 | `CapsLock+Shift+1` to `4` | Quarters: top left, top right, bottom left, bottom right (upright: four strips, top to bottom) |
 | `CapsLock+Shift+F1` / `F2` / `F3` | Save where all open windows are, as layout 1, 2 or 3 |
-| `CapsLock+F1` / `F2` / `F3` | Put the open windows back as saved in layout 1, 2 or 3 |
+| `CapsLock+F1` / `F2` / `F3` | Put the open windows back as saved in layout 1, 2 or 3. Again within 30 seconds: open the apps that are missing |
 | `CapsLock+F5` / `F6` / `F7` / `F8` | Scenes: Work, Evening, Film, Back to normal (see [Scenes](#scenes)) |
 | `CapsLock+A` | Keep awake: on/off |
 | `CapsLock+A+H` / `+1` / `+2` | Keep awake for 30 min / 1 h / 2 h (hold CapsLock and A, then tap H, 1 or 2) |
@@ -61,7 +100,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+I` | Dim the monitor you're not using (follows the pointer), unless a game or video is full screen there; again to stop |
 | `CapsLock+Shift+W` | New wallpaper on each monitor that has a wallpaper folder |
 | `CapsLock+F` | Show the keyboard's Fn key shortcuts at the mouse pointer (also in the tray's right-click menu) |
-| `Win+B` | Browser: bring it to the front (press again for its next window), or start it. If it's already in front with one window, a message says so |
+| `Win+B` | Browser (Chrome as shipped): bring it to the front (press again for its next window), or start it. If it's already in front with one window, a message says so |
 | `Win+T` | Windows Terminal, the same way |
 | type `;date` | Replaced by today's date (`21-12-2026`) |
 
@@ -251,11 +290,11 @@ mspaint = monitor 1 half 1      ; left half of Monitor 1
 
 ### Eye breaks
 
-Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance (moved here from Desktop Clock, with the same settings).
+Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a reminder to look into the distance.
 
 - A notice at the top of each screen warns 10 seconds before, with **Start now**.
 - Time away counts as rest: 5 minutes without input, a locked PC, sleep or turning the screens off (`screens_off`) start the count over when you're back.
-- During a break, keys you press don't reach your apps; Esc and Alt+F4 don't end it. With `allow_skip = on` you get a **Skip** button and **Postpone 5 min** on the notice.
+- During a break, keys you press don't reach your apps; Esc and Alt+F4 don't end it. With `allow_skip = on` (as shipped) you get a **Skip** button and **Postpone 5 min** on the notice.
 - Tray menu: **Eye breaks** (on/off, shows when the next one is due) and **Take an eye break now**. The action `eye_break` (or `eye_break toggle`) can be put on any shortcut.
 
 ```ini
@@ -264,7 +303,7 @@ enabled    = on
 every      = 20        ; minutes between breaks
 length     = 20        ; seconds each break lasts
 warn       = 10        ; seconds of warning (0 = none)
-allow_skip = off
+allow_skip = on
 message    = Look at something about 20 feet (6 m) away.
 ```
 
@@ -281,12 +320,14 @@ With `daily_stats = on` under `[settings]`, `CapsLock+U` shows today, the last 7
 
 ### Privacy: what is recorded
 
-- **The sequence of the keys you press is never recorded**, whatever the settings, and neither is the time of a key press.
+- **The sequence of the keys you press is never recorded**, whatever the settings. The only keys noted with a time are SuperHotKey's own shortcuts, in its log (below).
 - **All counting of keys is off by default.** As shipped, `keys.ini` has `daily_stats = off`; without that line it's off too. `on` counts how many keys were pressed, not which. `keys` also counts each key: two numbers per key, today and in total.
 - `SuperHotKey.log` lists problems and which of SuperHotKey's own shortcuts ran, with the time (`Caps+N -> note`), never what you type.
 - For snippets, the last few characters typed are held in memory to recognise a trigger. They're never saved.
 - `note` saves the text you select, in the file you choose, and only when you press its shortcut.
-- The stats, notes and log stay in files on your PC. SuperHotKey never sends them anywhere.
+- **Screenshots** are taken only when you press the screenshot shortcut, with one exception: if another window covers an eye break or its warning, or it appears in the wrong place, a picture of each monitor is saved in the `diagnostics` folder beside the program, to find out why. Only the newest 20 are kept. You can delete them at any time.
+- `window-layouts.ini` holds the names of the programs in your layouts and how to start them, with fingerprints of the window titles, not the titles.
+- All of this stays in files on your PC. SuperHotKey has no code to connect to the internet. (`google` and `run` with a web address open your browser, which does.)
 
 ### Settings
 
@@ -296,8 +337,23 @@ numlock     = on      ; on, off, or free (leave the key alone)
 capslock    = off     ; off also makes CapsLock the Caps modifier; free gives CapsLock back
 scrolllock  = off
 caps_tap_ms = 500     ; a CapsLock press shorter than this counts as a tap (0 = any length)
+topmost_border = #F59E0B  ; colour of the frame around always-on-top windows, or off
 daily_stats = off     ; on = count for the daily stats; keys = each key by itself too
 ```
+
+### Files beside the program
+
+| File | What's in it |
+|---|---|
+| `keys.ini` | All shortcuts and settings. If it's missing, SuperHotKey writes the one it was built with |
+| `window-layouts.ini` | Saved window layouts |
+| `daily-stats.csv`, `key-counts.csv` | The daily stats, if you turned them on |
+| `display-layout.ini` | The place of a monitor you turned off from the tray, until it's back on |
+| `wallpaper-changed.txt` | When the wallpaper last changed |
+| `SuperHotKey.log`, `SuperHotKey.old.log` | Problems, and which shortcuts ran. At 512 KB the log becomes the old one, and a new one is started |
+| `diagnostics` | Pictures of an eye break that didn't show properly (see [Privacy](#privacy-what-is-recorded)) |
+
+Quick notes are in your Documents folder.
 
 ## Adding a new kind of action (code)
 
@@ -307,30 +363,31 @@ daily_stats = off     ; on = count for the daily stats; keys = each key by itsel
 
 ## Building
 
-No install needed: `build.bat` uses the C# compiler that comes with Windows (.NET Framework 4.8). That compiler only understands C# 5, so don't use `$"..."` strings, `?.`, `=>` members, `nameof` or tuples.
+`build.bat` uses the C# compiler that comes with Windows (.NET Framework 4.8). That compiler only understands C# 5, so don't use `$"..."` strings, `?.`, `=>` members, `nameof` or tuples.
 
-- `build.bat` builds `SuperHotKey.exe`.
-- `build.bat test` builds and runs the automated tests (text changes, `keys.ini` parsing, shortcut lookup).
+- `build.bat` builds `SuperHotKey.exe`. Exit SuperHotKey first: Windows won't let a running exe be replaced.
+- `build.bat test` builds and runs the automated tests.
 
-`keys.ini` is also built into the exe: if the file next to the exe is missing, SuperHotKey writes it out again.
-
-Problems are logged to `SuperHotKey.log` next to the exe. At 512 KB it's renamed to `SuperHotKey.old.log` and a new one is started.
+`keys.ini` is also built into the exe, as it is at that moment, for when the file is missing.
 
 ## Notes
 
 - **Admin windows:** Windows doesn't pass keys to a normal program while an admin window (Task Manager, an elevated terminal) is in front, so SuperHotKey's shortcuts don't work there. If you need them there for a while, exit SuperHotKey and start it with right-click → Run as administrator; programs it then starts (Win+B, Win+T, Google, Open settings) still open with normal rights, and if that isn't possible they aren't started at all. Keep admin runs short: this folder can be changed without admin rights, so anything run as admin from it trusts files any program of yours could have altered.
 - **Keyboard without a ScrollLock key:** many compact keyboards put ScrollLock on an Fn combination (list them with Caps+F), so `Win+ScrollLock` becomes Win + Fn + that key. `Win+NumLock` does the same and is easier to reach.
 - **Screens off** (`CapsLock+Z`) stops Windows putting the PC to sleep by itself until you've used it again for about 20 seconds. If the mouse is only knocked, the screens come on, the PC stays awake, and Windows turns the screens off again after its own time. If they come on by themselves, `SuperHotKey.log` says whether it was the mouse, a key or neither. On PCs with "Modern Standby" (mostly laptops; `powercfg /a` lists it as S0), turning the screens off can put the PC to sleep all the same.
-- **Sleep** may hibernate instead if hibernation is enabled on the PC (the AutoHotkey script behaved the same).
+- **Sleep** may hibernate instead if hibernation is enabled on the PC.
 - Keys sent by other programs (including AutoHotkey, remote-control tools and the on-screen keyboard) are ignored on purpose.
 
 ## Manual test checklist
 
-Automated tests can't press real keys, so check these by hand after a change. **Exit both AutoHotkey tray icons first**, otherwise both programs react to the same keys.
+Automated tests can't press real keys, so check these by hand after a change. **Exit AutoHotkey and other shortcut programs first**, otherwise both react to the same keys.
+
+<details>
+<summary>Show the checklist</summary>
 
 - [ ] Hold `` ` `` and drag a window or select text; a quick tap clicks; a quick double-tap double-clicks (e.g. opens a file).
-- [ ] Hold `Shift+`` ` `` for a right-click menu.
-- [ ] `CapsLock+`` ` `` types `` ` ``, `CapsLock+Shift+`` ` `` types `~`. `` Ctrl+` `` still works in apps that use it.
+- [ ] Hold `` Shift+` `` for a right-click menu.
+- [ ] `` CapsLock+` `` types `` ` ``, `` CapsLock+Shift+` `` types `~`. `` Ctrl+` `` still works in apps that use it.
 - [ ] `Win+F5` / `Win+F6` change the volume, and the Start menu does **not** open when Win is released.
 - [ ] `Alt+Q` types ₹ in Notepad and in a browser; holding Alt and pressing Q twice types ₹₹; the menu bar doesn't activate.
 - [ ] NumLock, CapsLock and ScrollLock presses don't change their lights.
@@ -348,7 +405,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+G` and `Ctrl+CapsLock` work right after a `CapsLock+V` paste (that order used to fail).
 - [ ] `CapsLock+C` over a coloured area shows a swatch and copies `#RRGGBB`.
 - [ ] `CapsLock+Tab` cycles a browser's windows; `CapsLock+W` lists the windows on the monitor under the pointer and switches to the one picked.
-- [ ] `CapsLock+S` / `Shift+S` swap windows between the 4K and the portrait screen at sensible sizes; maximised windows stay maximised.
+- [ ] `CapsLock+S` / `Shift+S` swap windows between a wide and an upright monitor at sensible sizes; maximised windows stay maximised.
 - [ ] `CapsLock+D` empties the monitor under the pointer; pressing again brings the windows back.
 - [ ] With rules in `[app_rules]`: each app opens in its place, also when it was last closed maximised or on the other monitor; a dialog, a small pop-up and a dragged-out tab stay where they are; `CapsLock+0` puts the window back.
 - [ ] `CapsLock+Shift+F1` saves, then move, maximise and minimise some windows: `CapsLock+F1` puts them all back, the same one in front. Also after restarting SuperHotKey and one of the apps; a closed app is named and not started.
@@ -377,4 +434,9 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] Left-click on the tray icon lists every shortcut. Edit `keys.ini` (add a line with a mistake), choose Reload: the mistake is reported with its line number and the rest works.
 - [ ] `CapsLock+Z` turns both screens off, also when the keys are held for a second; something playing or downloading goes on. A key or the mouse turns them on.
 - [ ] `Win+Shift+F12` sleeps the PC (last, as it ends the session).
-- [ ] Afterwards, restart AutoHotkey by double-clicking the two shortcuts in the Startup folder, unless SuperHotKey has replaced it.
+
+</details>
+
+## Licence
+
+[MIT](LICENSE).

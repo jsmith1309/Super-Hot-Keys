@@ -9,8 +9,8 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Feature | Default shortcut |
 |---|---|
 | Hold a key to hold the left mouse button (double-tap double-clicks) | `` ` `` |
-| …the right mouse button | `Shift+`` ` `` |
-| Type `` ` `` / `~` (since `` ` `` is now a mouse button) | `Caps+`` ` `` / `Caps+Shift+`` ` `` |
+| …the right mouse button | `` Shift+` `` |
+| Type `` ` `` / `~` (since `` ` `` is now a mouse button) | `` Caps+` `` / `` Caps+Shift+` `` |
 | Tap CapsLock for Esc | `CapsLock` (tap) |
 | Arrow keys on the home row (Shift and Ctrl still work, to select or jump words) | `Caps+H/J/K/L` |
 | NumLock always on, CapsLock and ScrollLock always off | automatic |

@@ -1,36 +1,72 @@
 # SuperHotKey user guide
 
-SuperHotKey runs quietly in the corner of your taskbar and gives you keyboard shortcuts for everyday jobs: a key that works as a mouse button, quick text tidying, window juggling across two monitors, monitor brightness and warmth, wallpapers, and regular eye breaks.
+SuperHotKey runs quietly in the corner of your taskbar and gives you keyboard shortcuts for everyday jobs: a key that works as a mouse button, quick text tidying, window juggling across two monitors, one-key scenes, quick notes, monitor brightness and warmth, wallpapers, and regular eye breaks.
 
 A one-page overview of everything is in [FEATURES.md](FEATURES.md).
 
+> **Privacy:** SuperHotKey never records the sequence of the keys you press, and all counting of keys is off by default ([more](#privacy)).
+
 ## Contents
 
-1. [Starting, pausing and stopping](#starting-pausing-and-stopping)
-2. [The tray icon](#the-tray-icon)
-3. [CapsLock: your extra key](#capslock-your-extra-key)
-4. [Everyday shortcuts](#everyday-shortcuts)
-5. [Working with text](#working-with-text)
-6. [Windows and apps](#windows-and-apps)
-7. [Two monitors](#two-monitors)
-8. [Brightness, warmth and the day/night schedule](#brightness-warmth-and-the-daynight-schedule)
-9. [Monitor sleep, dimming and the main display](#monitor-sleep-dimming-and-the-main-display)
-10. [Wallpaper slideshow](#wallpaper-slideshow)
-11. [Eye breaks](#eye-breaks)
-12. [Keep awake](#keep-awake)
-13. [Snippets](#snippets)
-14. [Reference lists](#reference-lists)
-15. [Daily stats](#daily-stats)
-16. [Changing your shortcuts](#changing-your-shortcuts)
-17. [Good to know](#good-to-know)
-18. [Something not right?](#something-not-right)
+1. [The first five minutes](#the-first-five-minutes)
+2. [Starting, pausing, updating and stopping](#starting-pausing-updating-and-stopping)
+3. [The tray icon](#the-tray-icon)
+4. [CapsLock: your extra key](#capslock-your-extra-key)
+5. [Everyday shortcuts](#everyday-shortcuts)
+6. [Working with text](#working-with-text)
+7. [Windows and apps](#windows-and-apps)
+   - [Open or switch to an app](#open-or-switch-to-an-app)
+   - [Arranging windows](#arranging-windows)
+   - [Snapping a window into place](#snapping-a-window-into-place)
+   - [Window layouts](#window-layouts-save-where-everything-is-and-put-it-back)
+   - [Scenes](#scenes-several-things-with-one-shortcut)
+   - [App rules](#app-rules-an-app-always-opens-in-the-same-place)
+8. [Two monitors](#two-monitors)
+9. [Brightness, warmth and the day/night schedule](#brightness-warmth-and-the-daynight-schedule)
+10. [Monitor sleep, dimming and the main display](#monitor-sleep-dimming-and-the-main-display)
+11. [Wallpaper slideshow](#wallpaper-slideshow)
+12. [Eye breaks](#eye-breaks)
+13. [Keep awake](#keep-awake)
+14. [Snippets](#snippets)
+15. [Reference lists](#reference-lists)
+16. [Daily stats](#daily-stats)
+17. [Changing your shortcuts](#changing-your-shortcuts)
+18. [Privacy](#privacy)
+19. [Good to know](#good-to-know)
+20. [Something not right?](#something-not-right)
 
 ---
 
-## Starting, pausing and stopping
+## The first five minutes
 
-- **Starting:** SuperHotKey starts by itself when you sign in to Windows, as long as **Start with Windows** is ticked in the tray menu. To start it by hand, double-click `SuperHotKey.exe` in the SuperHotKey folder.
+Don't have it yet? [Getting started](README.md#getting-started) shows how to download and build it. It takes one double-click.
+
+**A few keys behave differently from now on:**
+
+| Key | What it does now | Prefer the old way? |
+|---|---|---|
+| CapsLock | Held: the **Caps** key of all the shortcuts here. Tapped: Esc | In `keys.ini`, write `capslock = free` (the Caps shortcuts stop working then) |
+| `` ` `` | The left mouse button. **Caps+`` ` ``** types it | In `keys.ini`, put a `;` before the four lines for it, at the top of `[keys]` |
+| NumLock | Always on | In `keys.ini`, write `numlock = free` |
+
+And every 20 minutes the screens go dark for 20 seconds: an [eye break](#eye-breaks). If you don't want that, untick **Eye breaks** in the tray menu. How to change `keys.ini` is under [Changing your shortcuts](#changing-your-shortcuts).
+
+**Try these first:**
+
+1. **Caps+1**, then **Caps+2**: the window goes to one half of the screen, then the other. **Caps+0** puts it back.
+2. Select some text and press **Ctrl+CapsLock** to change its case.
+3. Hold **Caps** and press **H**, **J**, **K**, **L**: arrow keys, without moving your hand.
+4. With two monitors: **Caps+M** moves the window to the other one, and **Caps+Space** the pointer.
+5. **Caps+B**: brightness and warmth of each monitor.
+6. **Left-click the tray icon** for the list of all shortcuts.
+
+---
+
+## Starting, pausing, updating and stopping
+
+- **Starting:** double-click `SuperHotKey.exe` in the SuperHotKey folder. To have it start by itself when you sign in to Windows, tick **Start with Windows** in the tray menu.
 - **Pausing:** press **Win+ScrollLock** or **Win+NumLock** (handy on keyboards without a ScrollLock key). The tray icon turns grey and every shortcut stops, except that NumLock stays on and CapsLock and ScrollLock stay off. Press it again to resume. *Pause* is also in the tray menu.
+- **Updating:** exit SuperHotKey and make a copy of your `keys.ini`. Unpack the new version over the old one, put your `keys.ini` back, double-click `build.bat`, and start SuperHotKey again.
 - **Stopping:** right-click the tray icon and choose **Exit**.
 
 Only one copy can run at a time. If you start it twice, a message tells you it's already running.
@@ -60,7 +96,7 @@ The tray icon is a blue square with an **S**, by the clock at the bottom right o
 | Start with Windows | Start SuperHotKey when you sign in |
 | Eye breaks | On or off; shows when the next one is due ([more](#eye-breaks)) |
 | Take an eye break now | Starts a break straight away |
-| Displays | Brightness panel, dimming, monitor sleep, main display ([more](#monitor-sleep-dimming-and-the-main-display)) |
+| Displays | Brightness panel, dimming, monitor sleep, how the pointer crosses, the taskbar repair, main display ([more](#monitor-sleep-dimming-and-the-main-display)) |
 | Wallpaper | Picture folders and timing for each monitor ([more](#wallpaper-slideshow)) |
 | Open settings (keys.ini) | Opens your settings file in Notepad |
 | Reload settings | Applies changes you made to the settings file |
@@ -146,7 +182,7 @@ The changes are always applied in the same order: clean-up first, then case, the
 
 ## Windows and apps
 
-**Open or switch to an app**
+### Open or switch to an app
 
 | Shortcut | App |
 |---|---|
@@ -157,7 +193,7 @@ Press it once to bring the app to the front, or to start it if it isn't running.
 
 These two replace Windows' own Win+B and Win+T. **Win+C** is free for a program of your choice ([Changing your shortcuts](#changing-your-shortcuts)).
 
-**Arranging windows**
+### Arranging windows
 
 | Shortcut | What it does |
 |---|---|
@@ -165,7 +201,7 @@ These two replace Windows' own Win+B and Win+T. **Win+C** is free for a program 
 | Caps+M | Moves the window to the other monitor |
 | Caps+R | Brings back windows that ended up off screen (e.g. after a monitor was off) |
 
-**Snapping a window into place**
+### Snapping a window into place
 
 Each shortcut puts the active window in part of the monitor it's on. A wide monitor is divided left to right, an upright one top to bottom.
 
@@ -185,19 +221,19 @@ Each shortcut puts the active window in part of the monitor it's on. A wide moni
 - In the tray icon's shortcut list, these are together under *Snap the window to part of its monitor*.
 - For a position of your own, see the `snap` lines in `keys.ini`: `snap 10 0 80 100` starts 10% from the left and 0% from the top, 80% wide and 100% tall.
 
-**Window layouts: save where everything is, and put it back**
+### Window layouts: save where everything is, and put it back
 
 Arrange your windows the way you like them and press **Caps+Shift+F1** to save that as layout 1. Later, **Caps+F1** puts them all back: after a restart, after a game changed the resolution, or just when things got messy. F2 and F3 hold two more layouts, for example one for work and one for the evening.
 
 - **Apps that aren't open** are named in the message, for example *Not open: winword, brave. Press Caps+F1 again to open them*. Press it again within 30 seconds and each of them opens once, in its place. Documents and web pages aren't reopened.
-- Layouts saved before this was added don't know how to start the apps yet: open them all, arrange them, and save the layout again.
+- If a message says an app can't be opened, open it yourself, arrange the windows, and save the layout again. Some apps can't be started this way, such as Calculator.
 - Windows you opened since then stay where they are.
 - Minimised windows are minimised again, and the window that was in front comes to the front.
 - **Caps+0** puts one window back where it was before. Saving again replaces the layout.
 - If an app has several windows and was restarted, SuperHotKey goes by their titles. If those have changed, two windows of the same app may swap places.
 - In the tray icon's shortcut list, these are together under *Window layouts*.
 
-**Scenes: several things with one shortcut**
+### Scenes: several things with one shortcut
 
 | Shortcut | Scene | What it does |
 |---|---|---|
@@ -206,12 +242,13 @@ Arrange your windows the way you like them and press **Caps+Shift+F1** to save t
 | **Caps+F7** | Film | Dims the other monitor, keeps the PC awake and pauses eye breaks for 3 hours |
 | **Caps+F8** | Back to normal | No dimming, normal sleep, eye breaks on, brightness by your day/night schedule |
 
+- **Before you use them:** Work uses layout 1 and Evening layout 2, so save those first ([Window layouts](#window-layouts-save-where-everything-is-and-put-it-back)).
 - Pressing a scene twice does no harm: it sets things, it doesn't switch them.
 - The brightness a scene sets stays until you change it, or press **Caps+F8**. The evening fade doesn't change it.
 - To change a scene, open `keys.ini` and find its section, such as `[scene: Work]`. Each line is one action, for example `brightness 60% monitor 1`. Save, then choose **Reload settings**.
 - For a scene of your own, add a section like `[scene: Meeting]` and a shortcut like `Caps+F9 = scene Meeting`.
 
-**App rules: an app always opens in the same place**
+### App rules: an app always opens in the same place
 
 Tell SuperHotKey once where an app belongs, and its windows go there each time they open.
 
@@ -248,16 +285,16 @@ These work on the monitor under the mouse pointer.
 
 **Smooth pointer crossing.** Windows only looks at pixels, so between two different monitors the pointer jumps up or down, and part of the edge can be a dead end. SuperHotKey uses the monitors' real sizes: the pointer comes in level with where it left, along the whole edge.
 
-- Turn it on or off: tray > **Displays** > **Smooth pointer crossing**.
+- Turn it on or off: tray > **Displays** > **Smooth pointer crossing**. It's off until you do.
 - Do this once, and again after you move a monitor: tray > **Displays** > **Line up the monitors for the pointer**. Each monitor shows a line. Move the one on Monitor 2 until the two form one straight line (drag it, or use the wheel or the arrow keys), then press **Save**.
 - Where one monitor is taller than the other, the pointer goes to the nearest point of the shorter one.
 
-**Windows covering the taskbar?** Sometimes Windows forgets to keep room for the taskbar, often after the monitors were off, and maximised windows go over it. Turn on tray > **Displays** > **Keep windows off the taskbar**, and SuperHotKey puts that right within a few seconds, without restarting anything.
-
 **Sticky edge.** The pointer stops at the edge between the monitors, so you don't slip onto the other one when you go for a scrollbar or a close button. To cross, just keep pushing a little, or hold **Ctrl** to cross at once.
 
-- Turn it on or off: tray > **Displays** > **Sticky edge between the monitors**.
+- Turn it on or off: tray > **Displays** > **Sticky edge between the monitors**. It's off until you do.
 - Too sticky, or not enough? In `keys.ini`, under `[pointer]`, change `sticky_edge = on` to a number: `80` is lighter, `300` is stronger (*on* is 150). Then choose **Reload settings**.
+
+**Windows covering the taskbar?** Sometimes Windows forgets to keep room for the taskbar, often after the monitors were off, and maximised windows go over it. Turn on tray > **Displays** > **Keep windows off the taskbar**, and SuperHotKey puts that right within a few seconds, without restarting anything.
 
 Windows keep their relative size and position when moved between monitors, even between a landscape and a portrait one, and maximised windows stay maximised.
 
@@ -401,8 +438,10 @@ Add your own in the `[snippets]` section of `keys.ini`:
 
 | Shortcut | List |
 |---|---|
-| Caps+F | Fn keys Shortcuts: your keyboard's Fn-key combinations (lighting, Bluetooth, ScrollLock, …) |
+| Caps+F | Fn keys Shortcuts: a keyboard's Fn-key combinations (lighting, Bluetooth, ScrollLock, …) |
 | Caps+/ | Windows' own handy shortcuts |
+
+The Fn list that comes with SuperHotKey is for one particular keyboard: replace it with your own keyboard's, in the `[list: Fn keys Shortcuts]` section of `keys.ini`.
 
 Both are also in the tray menu. You can add your own lists to `keys.ini`, see [Changing your shortcuts](#changing-your-shortcuts).
 
@@ -422,7 +461,7 @@ It's off until you turn it on: in `keys.ini`, under `[settings]`, set `daily_sta
 
 **Which key do you press most?** Set `daily_stats = keys` instead, and each key gets a count of its own too. **Caps+Shift+U** shows the total of all keys, then the 40 most pressed: for each, today's count and the total.
 
-**It only counts.** Neither the sequence nor the time of key presses is recorded: only a number for each key, such as "E: 412 today". (Every key press counts, also in a password box.) The numbers stay on your PC, beside `SuperHotKey.exe`: `daily-stats.csv`, and `key-counts.csv` for the keys. Both open in Excel; close them there again, as SuperHotKey can't save to a file that Excel has open. To start again from zero, exit SuperHotKey and delete them.
+**It only counts.** Neither the sequence nor the time of what you type is recorded: only a number for each key, such as "E: 412 today". (Every key press counts, also in a password box.) The numbers stay on your PC, beside `SuperHotKey.exe`: `daily-stats.csv`, and `key-counts.csv` for the keys. Both open in Excel; close them there again, as SuperHotKey can't save to a file that Excel has open. To start again from zero, exit SuperHotKey and delete them.
 
 ---
 
@@ -455,6 +494,10 @@ The keys go on the left of `=`, then what to do. Text after ` ;` is what the sho
 | `remap Left` | Acts as another key (here: ←) |
 | `brightness +5` | Brighter by 5% |
 | `eye_break` | Starts an eye break |
+| `snap 10 0 80 100` | Puts the window in a place of your own, in percent of the screen |
+| `keep_awake 30` | Keeps the PC awake for 30 minutes |
+| `note Ideas` | Adds the selected text to `Ideas.txt` in Documents |
+| `scene Work` | Runs a scene |
 
 **Example: putting Win+C to use.** In `keys.ini`, find the line starting `; Win+C`. Remove the `;`, then fill in the program. For Notepad++ that would be:
 
@@ -470,11 +513,20 @@ The first name is the program's file name without `.exe`, as shown in Task Manag
 
 ---
 
+## Privacy
+
+- **The sequence of the keys you press is never recorded**, whatever you turn on.
+- **Counting keys is off by default.** If you turn it on, only numbers are kept: how many keys, or how often each one ([Daily stats](#daily-stats)).
+- **The log**, `SuperHotKey.log`, lists problems and which of SuperHotKey's own shortcuts ran, with the time. It never contains what you type.
+- **Screenshots** are taken only when you press **Caps+P**, with one exception: if another window covers an eye break or its warning, a picture of each monitor is saved in the `diagnostics` folder, to find out why. Only the newest 20 are kept, and you can delete them at any time.
+- **Everything stays on your PC.** SuperHotKey doesn't connect to the internet. (Caps+G opens your browser, which does.)
+
+---
+
 ## Good to know
 
 - **Admin windows:** Windows doesn't let shortcuts reach windows running as administrator (e.g. Task Manager or an admin terminal) while they're in front. That's a Windows safety rule. Your shortcuts work again as soon as another window is in front.
-- **Your clipboard is safe:** the case menu, paste options and Google search borrow the clipboard for a moment and then put your original back. Those temporary contents stay out of Windows' clipboard history (Win+V).
-- **What you type stays private:** SuperHotKey never records the sequence of the keys you press, and counting keys is off by default (see [Daily stats](#daily-stats)). Its log only lists problems and which shortcuts ran.
+- **Your clipboard is safe:** the case menu, paste options, quick notes and Google search borrow the clipboard for a moment and then put your original back. Those temporary contents stay out of Windows' clipboard history (Win+V).
 - **Keyboards without ScrollLock:** many compact keyboards have ScrollLock on an Fn combination (see Caps+F); or simply use **Win+NumLock** to pause.
 
 ---
@@ -486,8 +538,13 @@ The first name is the program's file name without `.exe`, as shown in Task Manag
 | No shortcuts work | Is the tray icon grey? Press Win+NumLock to resume. No icon at all? Start `SuperHotKey.exe` again. |
 | Shortcuts don't work in one window | That window is probably running as administrator ([Good to know](#good-to-know)). |
 | A change in keys.ini does nothing | Choose **Reload settings** from the tray menu; check the message for line numbers. |
+| A message about an *unknown setting* in keys.ini | Your `keys.ini` is newer than the program: exit SuperHotKey, run `build.bat` and start it again. Or the setting's name has a typing mistake. |
 | Colours keep jumping back | Another screen-tint app or Windows' Night light is running at the same time; turn one of them off. |
 | A monitor won't wake after Caps+O | Press Caps+O again and wait a few seconds; if it stays dark, use the monitor's power button. |
 | Brightness doesn't change | The monitor's DDC/CI setting may be off in its own on-screen menu; turn it on there. |
 | A window is lost off screen | Press **Caps+R**. |
+| Maximised windows cover the taskbar | Turn on tray > **Displays** > **Keep windows off the taskbar**. |
+| An app doesn't open where its rule says | It may run as administrator, or be a Store app such as Calculator: those can't be placed. A window that was already open stays where it is. |
+| Caps+U shows only a message | Daily stats are off until you turn them on ([Daily stats](#daily-stats)). |
+| `build.bat` says the build failed | SuperHotKey is still running: choose **Exit** from the tray icon first. |
 | Something else | Look at `SuperHotKey.log` in the SuperHotKey folder. It lists problems and which shortcuts ran (never what you type). |
