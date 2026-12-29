@@ -15,7 +15,7 @@ namespace SuperHotKey
 
         private string shape;
         private int part;        // from 0
-        private int[] percent;   // left, top, width, height, for a place of your own
+        private double[] percent; // left, top, width, height, for a place of your own
         private double[] exact;  // left, top, right, bottom as fractions, for a saved layout
 
         public string Text;      // as in keys.ini; null for a saved layout
@@ -41,16 +41,16 @@ namespace SuperHotKey
         private static SnapSlot Read(string text)
         {
             string[] words = text.ToLowerInvariant().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            int[] numbers = new int[words.Length];
+            double[] numbers = new double[words.Length];
             bool[] isNumber = new bool[words.Length];
             for (int i = 0; i < words.Length; i++)
-                isNumber[i] = int.TryParse(words[i], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i]);
+                isNumber[i] = double.TryParse(words[i], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out numbers[i]);
 
             SnapSlot s = new SnapSlot();
             if (words.Length == 4 && Array.TrueForAll(isNumber, delegate(bool b) { return b; }))
             {
-                int left = numbers[0], top = numbers[1], width = numbers[2], height = numbers[3];
-                if (width < 5 || height < 5 || width > 100 || height > 100 || left > 100 - width || top > 100 - height) return null;
+                double left = numbers[0], top = numbers[1], width = numbers[2], height = numbers[3], most = 100.001;
+                if (width < 5 || height < 5 || width > 100 || height > 100 || left + width > most || top + height > most) return null;
                 s.percent = numbers;
                 return s;
             }
@@ -59,12 +59,36 @@ namespace SuperHotKey
                 s.shape = words[0] == "full" ? "full" : "centre";
                 return s;
             }
-            if (words.Length != 2 || !isNumber[1]) return null;
+            if (words.Length != 2 || !isNumber[1] || numbers[1] != Math.Floor(numbers[1])) return null;
             int parts = words[0] == "half" || words[0] == "two_thirds" ? 2 : words[0] == "third" ? 3 : words[0] == "quarter" ? 4 : 0;
             if (numbers[1] < 1 || numbers[1] > parts) return null;
             s.shape = words[0];
-            s.part = numbers[1] - 1;
+            s.part = (int)numbers[1] - 1;
             return s;
+        }
+
+        // The words for where a window is: a named slot if it's (nearly) in one, else in percent.
+        internal static string Describe(Native.RECT frame, Native.RECT work)
+        {
+            foreach (string text in new[] { "half 1", "half 2", "third 1", "third 2", "third 3", "two_thirds 1", "two_thirds 2", "quarter 1", "quarter 2", "quarter 3", "quarter 4", "centre" })
+            {
+                Native.RECT r = Parse(text).In(work);
+                if (Math.Abs(r.Left - frame.Left) <= 16 && Math.Abs(r.Top - frame.Top) <= 16 && Math.Abs(r.Right - frame.Right) <= 16 && Math.Abs(r.Bottom - frame.Bottom) <= 16) return text;
+            }
+            string left, top, width, height;
+            Percent(frame.Left - work.Left, frame.Right - work.Left, work.Right - work.Left, out left, out width);
+            Percent(frame.Top - work.Top, frame.Bottom - work.Top, work.Bottom - work.Top, out top, out height);
+            return left + " " + top + " " + width + " " + height;
+        }
+
+        // To a tenth of a percent. The part that sticks out of the monitor is left out.
+        private static void Percent(int from, int to, int whole, out string start, out string size)
+        {
+            int a = (int)Math.Round(1000.0 * Math.Max(0, from) / whole), b = (int)Math.Round(1000.0 * Math.Min(whole, to) / whole);
+            a = Math.Min(a, 950);
+            b = Math.Max(b, a + 50);
+            start = (a / 10.0).ToString(CultureInfo.InvariantCulture);
+            size = ((b - a) / 10.0).ToString(CultureInfo.InvariantCulture);
         }
 
         // Where it is on a monitor, given the monitor's area without the taskbar.

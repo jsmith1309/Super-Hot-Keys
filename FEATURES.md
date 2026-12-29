@@ -48,7 +48,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | Snap positions of your own, in percent of the screen | `snap` in `keys.ini` |
 | Save where all windows are (three layouts) / put them back (press again: open the apps that are missing) | `Caps+Shift+F1` to `F3` / `Caps+F1` to `F3` |
 | Scenes: several actions with one shortcut (Work, Evening, Film, Back to normal, or your own) | `Caps+F5` to `F8` |
-| App rules: an app always opens on the monitor and in the position you choose | `[app_rules]` in `keys.ini` |
+| App rules: an app always opens on the monitor and in the position you choose | `Caps+Shift+M` with the window in place, or `[app_rules]` in `keys.ini` |
 | Swap this window with the other monitor's / swap the two screens | `Caps+S` / `Caps+Shift+S` |
 | Pick from the windows on the monitor under the pointer | `Caps+W` |
 | Minimise everything on one monitor (again: bring it back) | `Caps+D` |

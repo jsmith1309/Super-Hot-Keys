@@ -241,9 +241,15 @@ namespace SuperHotKey
         // can't be changed.
         public static bool SaveSetting(string section, string name, string value)
         {
+            return Saved(delegate { IniWriter.Set(SettingsPath, section, name, value); });
+        }
+
+        // False (and a message) if keys.ini can't be written.
+        internal static bool Saved(Action write)
+        {
             try
             {
-                IniWriter.Set(SettingsPath, section, name, value);
+                write();
                 return true;
             }
             catch (IOException e) { return NotSaved(e); }

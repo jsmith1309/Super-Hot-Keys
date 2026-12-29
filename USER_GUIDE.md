@@ -210,7 +210,11 @@ Arrange your windows the way you like them and press **Caps+Shift+F1** to save t
 
 **App rules: an app always opens in the same place**
 
-Tell SuperHotKey once where an app belongs, and its windows go there each time they open. No shortcut needed. Write one line per app in the `[app_rules]` section of `keys.ini`, then choose **Reload settings** from the tray icon:
+Tell SuperHotKey once where an app belongs, and its windows go there each time they open.
+
+**The easy way: Caps+Shift+M.** Put the app's window where you want it (snapped, maximised, or any size), and press **Caps+Shift+M**. That's all: from now on it opens there. Changed your mind? Press it again within 10 seconds. To change a rule later, move the window and press it again; to remove one, press it twice while the window is in its place.
+
+**By hand:** write one line per app in the `[app_rules]` section of `keys.ini`, then choose **Reload settings** from the tray icon:
 
 ```ini
 [app_rules]

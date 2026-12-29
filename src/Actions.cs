@@ -262,6 +262,11 @@ namespace SuperHotKey
                 return null;
             };
 
+            Register("app_rule", "app_rule  (always open this app where its window is now: writes its [app_rules] line; again to undo)", delegate(IHost h, Binding b, Phase p)
+            {
+                if (p == Phase.Down) h.Ui(delegate { RuleHere.Press(h, b.Combo); });
+            }).Validate = NoArgs;
+
             // scene NAME: runs the lines of [scene: NAME] (whether there is one is checked after reading the whole file).
             d = Register("scene", "scene NAME  (run the actions of the [scene: NAME] section, one after the other)", delegate(IHost h, Binding b, Phase p)
             {

@@ -36,6 +36,7 @@ namespace SuperHotKey.Tests
             Run("snap slots", SnapSlots);
             Run("app rules", AppRuleTests);
             Run("window layouts", LayoutTests);
+            Run("always open here", RuleHereTests);
             Run("scenes", SceneTests);
             Run("the taskbar's room", TaskbarTests);
             Run("smooth crossing", CrossingTests);
@@ -538,6 +539,82 @@ namespace SuperHotKey.Tests
         {
             Native.RECT r;
             return TaskbarSpace.Missing(screen, work, bar, out r) ? Corners(r) : "-";
+        }
+
+        private static void RuleHereTests()
+        {
+            // The words for a place.
+            Native.RECT wide = Rect(0, 0, 3840, 2088), tall = Rect(3840, 0, 4920, 1872);
+            Eq("half 2", SnapSlot.Describe(Rect(1920, 0, 3840, 2088), wide), "right half");
+            Eq("half 2", SnapSlot.Describe(Rect(3840, 936, 4910, 1860), tall), "lower half, a few pixels short");
+            Eq("two_thirds 1", SnapSlot.Describe(Rect(0, 0, 2560, 2088), wide), "two thirds");
+            Eq("quarter 4", SnapSlot.Describe(Rect(1920, 1044, 3840, 2088), wide), "a corner");
+            Eq("10 20.1 33.3 50", SnapSlot.Describe(Rect(384, 420, 1664, 1464), wide), "in percent");
+            Eq("0 90 50 10", SnapSlot.Describe(Rect(-300, 1880, 1920, 2400), wide), "partly outside");
+            Eq("95 0 5 5", SnapSlot.Describe(Rect(3830, 0, 3860, 20), wide), "hardly on it");
+            Native.RECT was = Rect(4001, 333, 4777, 1207), r = SnapSlot.Parse(SnapSlot.Describe(was, tall)).In(tall);
+            True(Math.Abs(r.Left - was.Left) <= 2 && Math.Abs(r.Top - was.Top) <= 2 && Math.Abs(r.Right - was.Right) <= 2 && Math.Abs(r.Bottom - was.Bottom) <= 2, "back within 2 pixels: " + Corners(r));
+            True(SnapSlot.Parse("12.5 0 87.5 100") != null && SnapSlot.Parse("half 1.5") == null && SnapSlot.Parse("50 0 50.5 100") == null, "decimals only where they make sense");
+
+            // The line in keys.ini.
+            string ini = "[app_rules]\r\n; brave = a comment\r\nBrave.exe   = monitor 1 half 1   ; Left half\r\nword = monitor 2\r\n\r\n[pointer]\r\nword = x\r\n";
+            Eq(ini.Replace("= monitor 1 half 1   ; Left half", "= monitor 2 full"), IniWriter.UpdateRule(ini, "brave", "monitor 2 full"), "changed, without its old comment");
+            Eq(ini.Replace("word = monitor 2\r\n", ""), IniWriter.UpdateRule(ini, "word", null), "removed, only in its own section");
+            Eq(ini.Replace("word = monitor 2\r\n", "word = monitor 2\r\nab player        = monitor 1 centre\r\n"), IniWriter.UpdateRule(ini, "ab player", "monitor 1 centre"), "added");
+            Eq(ini, IniWriter.UpdateRule(ini, "nothing", null), "nothing to remove");
+            Eq("a = b\n\n[app_rules]\nx                = monitor 1 full\n", IniWriter.UpdateRule("a = b\n", "x", "monitor 1 full"), "no section yet");
+
+            // Pressing it, again, and later.
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                const string Start = "[app_rules]\nword = monitor 2 full ; Word\n";
+                System.IO.File.WriteAllText(path, Start);
+                RuleHost h = new RuleHost(path);
+                Action<string, string, int> press = delegate(string app, string place, int now) { RuleHere.Set(h, app, place, "K", path, now); };
+                int t = int.MaxValue - 5000; // the clock wraps round
+                press("mail", "monitor 1 half 1", t);
+                Eq("word=monitor 2 full, mail=monitor 1 half 1", h.Rules(), "a new rule");
+                press("mail", "monitor 1 half 1", unchecked(t + 9000));
+                Eq("word=monitor 2 full", h.Rules(), "again: undone");
+                press("word", "monitor 1 third 2", unchecked(t + 20000));
+                Eq("word=monitor 1 third 2", h.Rules(), "changed");
+                press("word", "monitor 1 third 2", unchecked(t + 21000));
+                Eq("word=monitor 2 full", h.Rules(), "undone: the one it had before");
+                int reloads = h.Reloads;
+                press("word", "monitor 2 full", unchecked(t + 22000));
+                Eq("word=monitor 2 full", h.Rules(), "in its place already: only says so");
+                Eq(reloads, h.Reloads, "and changes nothing");
+                press("word", "monitor 2 full", unchecked(t + 40000));
+                Eq("word=monitor 2 full", h.Rules(), "much later: asks again");
+                press("mail", "monitor 1 full", unchecked(t + 41000));
+                press("word", "monitor 2 full", unchecked(t + 42000));
+                Eq("word=monitor 2 full, mail=monitor 1 full", h.Rules(), "another app in between: not undone");
+                press("word", "monitor 2 full", unchecked(t + 43000));
+                Eq("mail=monitor 1 full", h.Rules(), "twice in a row: removed");
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+
+        private sealed class RuleHost : IHost
+        {
+            private readonly string path;
+            private Config config;
+            public int Reloads;
+            public RuleHost(string path) { this.path = path; config = Config.Load(path); }
+            public string Rules() { return string.Join(", ", config.AppRules.ConvertAll(delegate(AppRule r) { return r.App + "=" + r.Text; }).ToArray()); }
+            public void Post(Action work) { }
+            public void Ui(Action work) { }
+            public void TogglePause() { }
+            public void Reload() { Reloads++; config = Config.Load(path); }
+            public void KeepAwake(int minutes) { }
+            public void ShowPopup(System.Windows.Forms.ContextMenuStrip menu) { }
+            public void ShowInfoList(string name) { }
+            public Config Settings { get { return config; } }
+            public void ToggleEyeBreaks() { }
         }
 
         private sealed class SceneHost : IHost

@@ -28,6 +28,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | `CapsLock+G` | Google the selected text |
 | `CapsLock+T` | Always on top: on/off for the active window |
 | `CapsLock+M` | Move the active window to the next monitor (a snapped window keeps its position there) |
+| `CapsLock+Shift+M` | Always open this app here: writes its [app rule](#app-rules-where-an-app-opens). Again within 10 seconds: undo |
 | `CapsLock+1` / `2` | Snap the active window to the left / right half (upright monitor: top / bottom half) |
 | `CapsLock+3` / `4` / `5` | Left / middle / right third (upright: top / middle / bottom) |
 | `CapsLock+6` / `7` | Left / right two thirds (upright: top / bottom) |
@@ -95,8 +96,8 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `case_menu` | none | |
 | `paste_plain` | none | |
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
-| `sleep`, `screens_off`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
-| `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen. Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
+| `sleep`, `screens_off`, `pause`, `reload`, `topmost`, `next_monitor`, `app_rule` | none | |
+| `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen (`12.5` is fine). Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
 | `layout` | the name of a layout to put back, `save` and a name to save one, or `open` and a name to also open the apps that are missing | `layout 1`, `layout save work`, `layout open work` |
 | `scene` | the name of a `[scene: NAME]` section | `scene Work` |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
@@ -211,6 +212,7 @@ notepad = monitor 2 full        ; maximised on Monitor 2
 mspaint = monitor 1 half 1      ; left half of Monitor 1
 ```
 
+- **Easiest:** put the app's window where you want it and press `CapsLock+Shift+M`. The line is written for you: a snap position if the window is in one, `full` if it's maximised, else its place in percent. Pressing it again within 10 seconds undoes that; for a window that's in its rule's place already, it removes the rule. A comment on a changed line goes, as it described the old place.
 - **Name:** the app's process name, as in Task Manager > *Details* (`.exe` may be left out).
 - **Place:** a monitor (`monitor 2`), a snap position (the same words as for `snap`), or both. With only a monitor the window keeps its size; with only a position it stays on the monitor it opens on.
 - **When:** each time one of the app's windows opens. Windows that are already open (also when SuperHotKey starts, or the settings are reloaded) stay where they are, and a window can be moved freely afterwards. Closing an app to the tray and opening it again counts as opening.
@@ -329,6 +331,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] Tray > *Displays* > *Sticky edge between the monitors*: the pointer stops at the edge and crosses when pushed further, or at once with Ctrl held; it still moves up and down along the edge.
 - [ ] Close two apps of a saved layout and press its shortcut: they're named, not started. Press it again: each opens once, in its place.
 - [ ] `Caps+F5` to `F8`: each scene does what its section says, with one message; pressing it twice changes nothing more.
+- [ ] `CapsLock+Shift+M` on a snapped window: the message names the place, and the app opens there next time. Again: undone.
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

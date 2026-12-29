@@ -16,6 +16,33 @@ namespace SuperHotKey
             File.WriteAllText(path, Update(text, section, name, value), new UTF8Encoding(false));
         }
 
+        // The [app_rules] line of an app; place = null removes it.
+        public static void SetRule(string path, string app, string place)
+        {
+            File.WriteAllText(path, UpdateRule(File.ReadAllText(path, new UTF8Encoding(false)), app, place), new UTF8Encoding(false));
+        }
+
+        // The line's comment goes too: it described the old place.
+        public static string UpdateRule(string text, string app, string place)
+        {
+            string nl = text.Contains("\r\n") ? "\r\n" : "\n";
+            List<string> lines = new List<string>(text.Replace("\r\n", "\n").Split('\n'));
+            bool inside = false;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string t = lines[i].Trim();
+                if (t.StartsWith("[") && t.IndexOf(']') > 0) { inside = Squash(t.Substring(1, t.IndexOf(']') - 1)) == "app_rules"; continue; }
+                int eq = lines[i].IndexOf('=');
+                if (!inside || eq < 0 || t[0] == ';' || t[0] == '#') continue;
+                string name = lines[i].Substring(0, eq).Trim().ToLowerInvariant();
+                if (name != app && name != app + ".exe") continue;
+                if (place == null) lines.RemoveAt(i);
+                else lines[i] = lines[i].Substring(0, eq) + "= " + place;
+                return string.Join(nl, lines.ToArray());
+            }
+            return place == null ? text : Update(text, "app_rules", app.PadRight(16), place);
+        }
+
         // The same, on text (tested). section is matched without regard to case or spacing,
         // e.g. "display: Monitor 1" matches "[Display:Monitor 1]".
         public static string Update(string text, string section, string name, string value)
