@@ -36,6 +36,7 @@ namespace SuperHotKey.Tests
             Run("snap slots", SnapSlots);
             Run("app rules", AppRuleTests);
             Run("window layouts", LayoutTests);
+            Run("sleep and screens off", PowerTests);
             Run("full-screen games and videos", FullScreenTests);
             Run("dimming the other monitor", DimTests);
             Run("text templates", Templates);
@@ -207,6 +208,8 @@ namespace SuperHotKey.Tests
             Eq(0xF59E0B, c.TopmostBorder, "keys.ini: border colour");
             Eq(14, c.Bindings.FindAll(delegate(Binding b) { return b.Action == "snap"; }).Count, "keys.ini: snap positions");
             Eq(6, c.Bindings.FindAll(delegate(Binding b) { return b.Action == "layout"; }).Count, "keys.ini: window layouts");
+            Eq("screens_off", c.Bindings.Find(delegate(Binding b) { return b.Combo == "Caps+Z"; }).Action, "keys.ini: Caps+Z");
+            Eq("Win+Shift+F12", string.Join(" ", c.Bindings.FindAll(delegate(Binding b) { return b.Action == "sleep"; }).ConvertAll(delegate(Binding b) { return b.Combo; }).ToArray()), "keys.ini: sleep");
             True(c.BreakEveryMinutes >= 1 && c.BreakLengthSeconds >= 5 && c.BreakMessage.Length > 0, "keys.ini: eye-break settings read");
         }
 
@@ -431,6 +434,93 @@ namespace SuperHotKey.Tests
             if (s == null) return "none";
             Native.RECT r = s.In(work);
             return string.Format("{0},{1} {2}x{3}", r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
+        }
+
+        private static void PowerTests()
+        {
+            Func<bool> oldKeys = Power.KeysHeld; Func<int> oldClock = Power.Clock, oldInput = Power.LastInput;
+            Func<int> oldKey = Power.LastKey; Func<System.Drawing.Point> oldPointer = Power.Pointer; int key = int.MaxValue - 4000; System.Drawing.Point at = new System.Drawing.Point(100, 100);
+            Action oldOff = Power.TurnOff, oldSuspend = Power.Suspend; Func<uint, uint> oldState = Power.SetState;
+            // The clock starts just before it wraps round, as it does after 25 days without a restart.
+            int now = int.MaxValue - 3000, input = now; bool held = true; string done = ""; uint state = 0;
+            const uint Pc = Native.ES_CONTINUOUS | Native.ES_SYSTEM_REQUIRED, Both = Pc | Native.ES_DISPLAY_REQUIRED;
+            Action<int> wait = delegate(int ms) { for (int t = 0; t < ms; t += 50) { unchecked { now += 50; } Power.Step(); } };
+            Action<int> use = delegate(int ms) { for (int t = 0; t < ms; t += 50) { unchecked { now += 50; } input = now; Power.Step(); } };
+            try
+            {
+                Power.KeysHeld = delegate { return held; };
+                Power.Clock = delegate { return now; };
+                Power.LastInput = delegate { return input; };
+                Power.LastKey = delegate { return key; };
+                Power.Pointer = delegate { return at; };
+                Power.TurnOff = delegate { done += "off(" + (state == Pc) + ") "; };
+                Power.Suspend = delegate { done += "sleep "; };
+                Power.SetState = delegate(uint f) { state = f; return 0; };
+
+                Power.ScreensOff();
+                wait(2000);
+                Eq("", done, "keys still held: not yet");
+                held = false; input = now;
+                wait(400);
+                Eq("", done, "just released: not yet");
+                wait(200);
+                Eq("off(True) ", done, "then off, with the PC already kept awake");
+                wait(3 * 3600000);
+                True(Power.Holding && state == Pc, "three hours later: still awake");
+                use(1000);
+                wait(30000);
+                True(Power.Holding, "mouse knocked: still awake");
+                wait(3600000);
+                use(500);
+                True(Power.Holding && state == Pc, "knocked again an hour later: still awake");
+                use(21000);
+                True(!Power.Holding && state == Native.ES_CONTINUOUS, "you're back: normal again");
+                Eq("off(True) ", done, "turned off once");
+
+                // With keep awake on, the screens may go off too; afterwards it's as before.
+                Power.KeepAwake = true;
+                Eq(Both, state, "keep awake: PC and screens");
+                Power.ScreensOff();
+                wait(1000);
+                Eq(Pc, state, "screens off: only the PC");
+                use(22000);
+                Eq(Both, state, "back: keep awake as before");
+                Power.ScreensOff();
+                wait(1000);
+                Power.KeepAwake = false;
+                Eq(Pc, state, "its timer ends while the screens are off: the PC stays awake");
+
+                done = "";
+                Power.Sleep();
+                held = true;
+                wait(4900);
+                Eq("", done, "sleep waits for the keys too");
+                wait(200);
+                Eq("sleep ", done, "but not for ever");
+                True(!Power.Holding && state == Native.ES_CONTINUOUS, "asked to sleep: nothing keeps it awake");
+                held = false;
+                Power.ScreensOff();
+                Power.Sleep();
+                wait(1000);
+                Eq("sleep sleep ", done, "the last one asked for wins");
+
+                // For the log: what turned the screens on.
+                Power.ScreensOff();
+                wait(1000);
+                Eq("no key or mouse, something else turned them on", Power.Cause(), "nothing touched");
+                wait(50); input = now;
+                Eq("other input, such as a click", Power.Cause(), "a click");
+                at = new System.Drawing.Point(97, 101);
+                Eq("the mouse moved (3 px)", Power.Cause(), "the mouse");
+                key = now;
+                Eq("a key was pressed", Power.Cause(), "a key");
+            }
+            finally
+            {
+                Power.Stop();
+                Power.KeysHeld = oldKeys; Power.Clock = oldClock; Power.LastInput = oldInput; Power.LastKey = oldKey; Power.Pointer = oldPointer;
+                Power.TurnOff = oldOff; Power.Suspend = oldSuspend; Power.SetState = oldState;
+            }
         }
 
         private static LayoutWindow Win(string app, long handle, uint pid, string title)
@@ -814,6 +904,12 @@ namespace SuperHotKey.Tests
             testHook.Map = new KeyMap(c);
             testTime = 100000;
             Eq("1111 Caps+H+ Caps+H-", Keys("+Caps +H -H -Caps"), "Caps+H");
+            True(!testHook.AnyHeld(), "nothing held");
+            Keys("+Caps +H -Caps");
+            True(testHook.AnyHeld(), "H still held");
+            Eq((int)testTime, testHook.LastKey(), "when a key was last pressed");
+            Keys("-H");
+            True(!testHook.AnyHeld(), "all let go");
 
             // CapsLock's release was missed.
             Keys("+Caps");

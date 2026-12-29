@@ -16,6 +16,7 @@ SuperHotKey is a small Windows tray app for keyboard shortcuts, monitor control 
 | NumLock always on, CapsLock and ScrollLock always off | automatic |
 | Type ₹ | `Alt+Q` |
 | Volume down / up | `Win+F5` / `Win+F6` |
+| Both screens off while the PC stays awake and keeps working | `Caps+Z` |
 | Sleep the PC | `Win+Shift+F12` |
 | Pause / resume all shortcuts | `Win+ScrollLock` or `Win+NumLock` |
 | Chords: two keys held together, e.g. CapsLock+A then H | `Caps+A+H` |

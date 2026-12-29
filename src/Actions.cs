@@ -121,14 +121,17 @@ namespace SuperHotKey
 
             d = Register("sleep", "sleep", delegate(IHost h, Binding b, Phase p)
             {
+                if (p == Phase.Down) h.Ui(Power.Sleep);
+            });
+            d.Validate = NoArgs;
+
+            d = Register("screens_off", "screens_off  (turn all screens off while the PC keeps working; a key or the mouse turns them on)", delegate(IHost h, Binding b, Phase p)
+            {
                 if (p != Phase.Down) return;
-                // Give the user a moment to let go of the keys, then sleep on a worker thread
-                // (SetSuspendState only returns after the PC wakes up).
-                ThreadPool.QueueUserWorkItem(delegate
+                h.Ui(delegate
                 {
-                    Thread.Sleep(400);
-                    if (!Native.SetSuspendState(false, false, false))
-                        Log.Write("SetSuspendState failed, error " + System.Runtime.InteropServices.Marshal.GetLastWin32Error());
+                    TrayApp.Notify("Screens off. The PC keeps working");
+                    Power.ScreensOff();
                 });
             });
             d.Validate = NoArgs;

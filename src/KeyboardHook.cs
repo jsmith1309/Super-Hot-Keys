@@ -63,6 +63,19 @@ namespace SuperHotKey
             set { paused = value; }
         }
 
+        // Is any key held? Windows can't say: it doesn't know about the keys we keep from it.
+        // Can stay true after a release the hook didn't see, so don't wait for it for ever.
+        public bool AnyHeld()
+        {
+            return Array.IndexOf(down, true) >= 0;
+        }
+
+        // When a key last went down or up, in the time of Environment.TickCount.
+        public int LastKey()
+        {
+            return unchecked((int)lastEventTime);
+        }
+
         // Keys were released where the hook doesn't see them (lock screen, UAC prompt, admin window), so
         // what looked held no longer counts.
         public void ForgetHeldKeys()

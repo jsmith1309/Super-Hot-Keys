@@ -16,6 +16,7 @@ A small Windows tray app for keyboard shortcuts, written from scratch to replace
 | Hold `` ` `` | Holds the left mouse button (double-tap = double-click) |
 | Hold `Shift+`` ` `` | Holds the right mouse button |
 | `CapsLock+`` ` `` / `CapsLock+Shift+`` ` `` | Types `` ` `` / `~` |
+| `CapsLock+Z` | Turn all screens off while the PC stays awake and keeps working; a key or the mouse turns them on |
 | `Win+Shift+F12` | Sleep |
 | `Win+F5` / `Win+F6` | Volume down / up |
 | `Alt+Q` | Types ₹ |
@@ -93,7 +94,7 @@ A shortcut without `Ctrl`, `Alt` or `Win` takes the key over completely. For exa
 | `case_menu` | none | |
 | `paste_plain` | none | |
 | `google` | optional URL with `{q}` for the text | `google https://www.bing.com/search?q={q}` |
-| `sleep`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
+| `sleep`, `screens_off`, `pause`, `reload`, `topmost`, `next_monitor` | none | |
 | `snap` | `half 1`–`2`, `third 1`–`3`, `two_thirds 1`–`2`, `quarter 1`–`4`, `centre`, `full`, `back`, or your own place as left, top, width and height in percent of the screen. Counted from the left on a wide monitor, from the top on an upright one | `snap half 1`, `snap 10 0 80 100` |
 | `layout` | the name of a layout to put back, or `save` and a name to save one | `layout 1`, `layout save work` |
 | `show_list` | the name of a `[list: NAME]` section | `show_list Fn keys Shortcuts` |
@@ -247,6 +248,7 @@ Problems are logged to `SuperHotKey.log` next to the exe. At 512 KB it's renamed
 
 - **Admin windows:** Windows doesn't pass keys to a normal program while an admin window (Task Manager, an elevated terminal) is in front, so SuperHotKey's shortcuts don't work there. If you need them there for a while, exit SuperHotKey and start it with right-click → Run as administrator; programs it then starts (Win+B, Win+T, Google, Open settings) still open with normal rights, and if that isn't possible they aren't started at all. Keep admin runs short: this folder can be changed without admin rights, so anything run as admin from it trusts files any program of yours could have altered.
 - **Keyboard without a ScrollLock key:** many compact keyboards put ScrollLock on an Fn combination (list them with Caps+F), so `Win+ScrollLock` becomes Win + Fn + that key. `Win+NumLock` does the same and is easier to reach.
+- **Screens off** (`CapsLock+Z`) stops Windows putting the PC to sleep by itself until you've used it again for about 20 seconds. If the mouse is only knocked, the screens come on, the PC stays awake, and Windows turns the screens off again after its own time. If they come on by themselves, `SuperHotKey.log` says whether it was the mouse, a key or neither. On PCs with "Modern Standby" (mostly laptops; `powercfg /a` lists it as S0), turning the screens off can put the PC to sleep all the same.
 - **Sleep** may hibernate instead if hibernation is enabled on the PC (the AutoHotkey script behaved the same).
 - Keys sent by other programs (including AutoHotkey, remote-control tools and the on-screen keyboard) are ignored on purpose.
 
@@ -293,5 +295,6 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.
 - [ ] Left-click on the tray icon lists every shortcut. Edit `keys.ini` (add a line with a mistake), choose Reload: the mistake is reported with its line number and the rest works.
+- [ ] `CapsLock+Z` turns both screens off, also when the keys are held for a second; something playing or downloading goes on. A key or the mouse turns them on.
 - [ ] `Win+Shift+F12` sleeps the PC (last, as it ends the session).
 - [ ] Afterwards, restart AutoHotkey by double-clicking the two shortcuts in the Startup folder, unless SuperHotKey has replaced it.

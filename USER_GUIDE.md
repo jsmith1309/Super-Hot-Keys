@@ -104,6 +104,7 @@ Because `` ` `` is now a mouse button, type the characters with **Caps+`` ` ``**
 |---|---|
 | Alt+Q | Types ₹ |
 | Win+F5 / Win+F6 | Volume down / up |
+| Caps+Z | Turns both screens off; the PC stays awake and keeps working ([more](#keep-awake)) |
 | Win+Shift+F12 | Puts the PC to sleep |
 | Caps+Tab | Next window of the same app (e.g. your other browser window) |
 
@@ -336,6 +337,11 @@ Stops the PC and the screens from going to sleep, e.g. during a long download or
 | Caps+A+2 | On for 2 hours |
 
 While it's on, the tray icon has an amber dot. With a timer, the tray menu shows when it ends ("Keep awake (until 15:30)"), and it switches itself off then.
+
+**Screens off while the PC works: Caps+Z.** For a long download, a render or music with dark screens. Let go of the keys and the mouse, and the screens go off about half a second later. You don't need Caps+A as well.
+
+- Press a key or move the mouse to turn the screens on.
+- The PC won't go to sleep by itself until you've used it again for about 20 seconds. So if the mouse only gets knocked, the work goes on.
 
 ---
 

@@ -51,9 +51,12 @@ namespace SuperHotKey
             anchor = new AnchorForm();
             IntPtr unused = anchor.Handle; // create the window now, so Ui() works at once
             ClipTools.Owner = anchor.Handle;
+            Power.Attach(anchor.Handle);
 
             input = new InputQueue();
             hook = new KeyboardHook(this);
+            Power.KeysHeld = hook.AnyHeld;
+            Power.LastKey = hook.LastKey;
 
             mainMenu = new ContextMenuStrip();
             mainMenu.Items.Add("Show shortcuts", null, delegate { ShowList(); });
@@ -157,9 +160,7 @@ namespace SuperHotKey
         {
             awake = on;
             awakeUntil = on ? until : DateTime.MinValue;
-            Native.SetThreadExecutionState(on
-                ? Native.ES_CONTINUOUS | Native.ES_SYSTEM_REQUIRED | Native.ES_DISPLAY_REQUIRED
-                : Native.ES_CONTINUOUS);
+            Power.KeepAwake = on;
             awakeItem.Checked = on;
             awakeItem.Text = on && until != DateTime.MinValue ? string.Format("Keep awake (until {0:HH:mm})", until) : "Keep awake";
             UpdateIcon();
@@ -745,7 +746,7 @@ namespace SuperHotKey
             SystemEvents.SessionSwitch -= OnSessionSwitch;
             hook.Stop();
             input.Stop();
-            if (awake) Native.SetThreadExecutionState(Native.ES_CONTINUOUS);
+            Power.Stop();
             WindowTools.ReleaseAll();
             tray.Visible = false;
             tray.Dispose();
@@ -756,6 +757,12 @@ namespace SuperHotKey
     // An invisible, 1x1 window. Popup menus need a window of ours in front to get the keyboard.
     internal sealed class AnchorForm : Form
     {
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Native.WM_POWERBROADCAST && m.WParam.ToInt64() == Native.PBT_POWERSETTINGCHANGE) Power.SettingChanged(m.LParam);
+            base.WndProc(ref m);
+        }
+
         public AnchorForm()
         {
             FormBorderStyle = FormBorderStyle.None;
