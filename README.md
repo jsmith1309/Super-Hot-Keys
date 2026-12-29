@@ -149,6 +149,7 @@ Fn + Delete   = Insert
 - **Dimming the other monitor:** Caps+B > *Dim the other monitor* sets how much darker Caps+I makes it, from 0% (no change) to 100% (black) in steps of 5%. It comes on top of the monitor's own brightness, so it's always relative to what that is now. The other monitor shows the effect while you move the slider, and the value is kept in `dim`, which takes any whole percentage.
 - **New monitor:** monitors are Monitor 1, Monitor 2, ... from left to right, and settings are kept under those names, so a new one in the same place takes over the old one's settings. Turning a monitor off from the tray doesn't renumber the others.
 - **Smooth pointer crossing** (tray icon > *Displays*, or `smooth_crossing = on` in `[pointer]`): between monitors that stand side by side, the pointer enters the other one level with where it left, worked out from the monitors' real sizes, and it can cross along the whole edge. Windows goes by pixels instead, so the pointer jumps up or down, and part of the edge can lead nowhere. *Line up the monitors for the pointer* asks once how high they stand (until then, their middles count as level). Between monitors above each other, Windows does it as always. The pointer isn't touched while it's held on a monitor (`CapsLock+X`, games), when a program, pen or touch moves it, or over an administrator's window.
+- **Sticky edge** (tray icon > *Displays*, or `sticky_edge = on` in `[pointer]`): the pointer stops at the edge between two monitors side by side, so you don't overshoot a scrollbar or a close button there. Push about 150 pixels further to cross, or hold Ctrl to cross at once; a number instead of `on` sets how far (`sticky_edge = 80` is lighter). After a pause of 0.4 seconds the push starts again. Works with or without smooth crossing, and has the same exceptions.
 - **Wallpaper slideshow:** tray icon > *Wallpaper*: choose a folder for each monitor (e.g. landscape pictures for one, portrait ones for a monitor on its side) and how often to change. Pictures are shuffled and don't repeat until a folder has been gone through. Set Windows' own Background to *Picture*, not *Slideshow*.
 - **Displays menu** (tray icon > *Displays*): make the other monitor the main display, or turn a monitor off in Windows as if unplugged (and back on, in the same place; until then its place is kept in `display-layout.ini`, so this survives a restart). Each change asks *Keep these display settings?* and goes back by itself after 15 seconds.
 
@@ -166,6 +167,7 @@ night = 45% 3400K
 
 [pointer]
 smooth_crossing = on              ; the pointer crosses level between monitors side by side
+sticky_edge     = on              ; it stops at the edge first: on, off, or pixels to push
 Monitor 2       = 35 mm           ; its middle is this much higher than Monitor 1's (-35 mm: lower)
 
 [wallpaper]
@@ -297,6 +299,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] Tray > *Displays* > *Make Monitor 2 the main display*: the countdown appears; *Go back* (or waiting 15 s) restores Monitor 1 as main.
 - [ ] Tray > *Displays* > *Turn Monitor 2 off in Windows*, *Keep*; the menu then has one *Turn Monitor 2 back on* line, and it comes back in the same place. The same for Monitor 1: it's the main display again.
 - [ ] Tray > *Displays* > *Line up the monitors for the pointer*: a line on each monitor; dragging, the wheel and the arrow keys move the second one, *Save* keeps it, Esc cancels. The pointer then crosses level, both ways and along the whole edge, also while dragging a window; not with `CapsLock+X` on.
+- [ ] Tray > *Displays* > *Sticky edge between the monitors*: the pointer stops at the edge and crosses when pushed further, or at once with Ctrl held; it still moves up and down along the edge.
 - [ ] Tray > *Take an eye break now*: both screens go dark with a countdown; typing does nothing; it ends by itself. With eye breaks on, a notice appears 10 s before each break.
 - [ ] `CapsLock+T` puts an amber frame around the pinned window that follows it when moved, and disappears when unpinned or closed.
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.

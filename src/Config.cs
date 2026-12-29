@@ -82,6 +82,8 @@ namespace SuperHotKey
 
         // [pointer]
         public bool SmoothCrossing;
+        public int StickyEdge;                                // pixels to push before the pointer crosses; 0 = off
+        public const int StickyOn = 150;
         // How much higher a monitor's middle is than Monitor 1's, in millimetres.
         public readonly Dictionary<string, double> PointerLevels = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
 
@@ -267,6 +269,15 @@ namespace SuperHotKey
             {
                 SmoothCrossing = value.Equals("on", StringComparison.OrdinalIgnoreCase);
                 if (!SmoothCrossing && !value.Equals("off", StringComparison.OrdinalIgnoreCase)) Error(lineNo, "smooth_crossing should be on or off");
+                return;
+            }
+            if (name.Equals("sticky_edge", StringComparison.OrdinalIgnoreCase))
+            {
+                int px;
+                if (value.Equals("off", StringComparison.OrdinalIgnoreCase)) StickyEdge = 0;
+                else if (value.Equals("on", StringComparison.OrdinalIgnoreCase)) StickyEdge = StickyOn;
+                else if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out px) && px >= 10 && px <= 2000) StickyEdge = px;
+                else Error(lineNo, "sticky_edge should be on, off, or how many pixels to push, 10 to 2000");
                 return;
             }
             if (!IsMonitorName(name)) { Error(lineNo, string.Format("unknown setting '{0}'", name)); return; }

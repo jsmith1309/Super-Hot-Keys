@@ -532,6 +532,7 @@ namespace SuperHotKey.Tests
 
         private static void CrossingTests()
         {
+            int stopX, stopY;
             // A wide 27" monitor at 4K, and beside it the same size, upright, at 1080 x 1920.
             PointerMap.Screen wide = PointerMap.Make("Monitor 1", Rect(0, 0, 3840, 2160), 600, 340, 1.5f, 0);
             Func<double, PointerMap> pair = delegate(double level) { return new PointerMap(new[] { wide, PointerMap.Make("Monitor 2", Rect(3840, 0, 4920, 1920), 600, 340, 1, level) }); };
@@ -583,6 +584,25 @@ namespace SuperHotKey.Tests
             PointerMap.Screen unknown = PointerMap.Make("Monitor 1", Rect(0, 0, 1920, 1080), 0, 0, 1, 0);
             True(Math.Abs(unknown.Tall - 285.75) < 0.01, "size unknown: from its scaling");
 
+            // Sticky edge.
+            StickyEdge s = new StickyEdge(150);
+            Func<int, int, string> push = delegate(int by, int at) { return s.Push(by, at) ? "x" : "-"; };
+            Eq("--x-", push(60, 1000) + push(60, 1010) + push(60, 1020) + push(60, 1030), "150 px further crosses; the next time it holds again");
+            Eq("--", push(80, 1040) + push(80, 1500), "a pause starts again");
+            Eq("--x", push(-80, 1510) + push(80, 1520) + push(80, 1530), "the other way starts again");
+            Eq("x", push(-400, 3000), "a quick, long movement isn't stopped");
+            s.Push(100, int.MaxValue - 5);
+            True(s.Push(100, int.MinValue + 5), "while the clock wraps round");
+            m.Cross(3839, 500, 3850, 510, out stopX, out stopY);
+            Eq(11, m.Beyond(3850), "how far beyond on the right");
+            m.Stop(3850, 510, out stopX, out stopY);
+            Eq("3839,510", stopX + "," + stopY, "stopped at the edge, moving along it");
+            True(m.SameScreen(3839, 510), "still on Monitor 1");
+            m.Cross(3840, 5, 3830, -20, out stopX, out stopY);
+            Eq(-10, m.Beyond(3830), "and on the left");
+            m.Stop(3830, -20, out stopX, out stopY);
+            Eq("3840,0", stopX + "," + stopY, "stopped in the corner");
+
             // The size in the monitor's own data.
             byte[] edid = new byte[128];
             int w, h;
@@ -601,6 +621,8 @@ namespace SuperHotKey.Tests
             Config c = Config.Parse("[pointer]\nsmooth_crossing = on ; yes\nMonitor 2 = -35.5 mm\nmonitor 3 = 12\n");
             True(c.Errors.Count == 0 && c.SmoothCrossing && c.PointerLevels["Monitor 2"] == -35.5 && c.PointerLevels["Monitor 3"] == 12, "[pointer] is read");
             True(!new Config().SmoothCrossing, "off by default");
+            Eq("150 0 80 0", string.Join(" ", Array.ConvertAll(new[] { "on", "off", "80", "5" }, delegate(string v) { return Config.Parse("[pointer]\nsticky_edge = " + v + "\n").StickyEdge.ToString(); })), "sticky_edge");
+            Eq(1, Config.Parse("[pointer]\nsticky_edge = 5\n").Errors.Count, "too small a push is reported");
             Eq(4, Config.Parse("[pointer]\nsmooth_crossing = maybe\nMonitor 2 = high\nMonitor 2 = 5000 mm\nspeed = 3\n").Errors.Count, "mistakes are reported");
         }
 

@@ -230,6 +230,11 @@ These work on the monitor under the mouse pointer.
 - Do this once, and again after you move a monitor: tray > **Displays** > **Line up the monitors for the pointer**. Each monitor shows a line. Move the one on Monitor 2 until the two form one straight line (drag it, or use the wheel or the arrow keys), then press **Save**.
 - Where one monitor is taller than the other, the pointer goes to the nearest point of the shorter one.
 
+**Sticky edge.** The pointer stops at the edge between the monitors, so you don't slip onto the other one when you go for a scrollbar or a close button. To cross, just keep pushing a little, or hold **Ctrl** to cross at once.
+
+- Turn it on or off: tray > **Displays** > **Sticky edge between the monitors**.
+- Too sticky, or not enough? In `keys.ini`, under `[pointer]`, change `sticky_edge = on` to a number: `80` is lighter, `300` is stronger (*on* is 150). Then choose **Reload settings**.
+
 Windows keep their relative size and position when moved between monitors, even between a landscape and a portrait one, and maximised windows stay maximised.
 
 ---

@@ -21,6 +21,7 @@ namespace SuperHotKey
 
         internal readonly Screen[] Screens;
         private int current;            // the one the pointer was on last. Hook thread only
+        private int left;               // the one Cross said it leaves
 
         public PointerMap(Screen[] screens)
         {
@@ -111,8 +112,25 @@ namespace SuperHotKey
             toX = right ? t.Left + beyond : t.Right - 1 - beyond;
             toY = (int)Math.Round(t.Top + (mm - Screens[b].Top) * Screens[b].PerMm + rest);
             toY = Math.Max(t.Top, Math.Min(t.Bottom - 1, toY));
+            left = a;
             current = b;
             return true;
+        }
+
+        // After Cross: it doesn't leave yet, but stops at the edge. It can still move along it.
+        public void Stop(int x, int y, out int toX, out int toY)
+        {
+            current = left;
+            Native.RECT r = Screens[left].At;
+            toX = Math.Max(r.Left, Math.Min(r.Right - 1, x));
+            toY = Math.Max(r.Top, Math.Min(r.Bottom - 1, y));
+        }
+
+        // After Cross: how far beyond the edge the movement went. Negative on the left.
+        public int Beyond(int x)
+        {
+            Native.RECT r = Screens[left].At;
+            return x >= r.Right ? x - r.Right + 1 : x - r.Left;
         }
 
         // For the line-up tool: the pixel on monitor b level with pixel y on monitor a.
@@ -139,14 +157,41 @@ namespace SuperHotKey
         }
     }
 
+    // The edge between two monitors holds the pointer until it's pushed this many pixels further.
+    internal sealed class StickyEdge
+    {
+        private const int ForgetMs = 400;       // a pause in pushing starts again
+
+        public readonly int Pixels;
+        private int pushed, last;
+
+        public StickyEdge(int pixels)
+        {
+            Pixels = pixels;
+        }
+
+        // beyond: as from PointerMap.Beyond. True: let it cross.
+        public bool Push(int beyond, int now)
+        {
+            if (unchecked(now - last) > ForgetMs || beyond > 0 != pushed > 0) pushed = 0;
+            last = now;
+            pushed += beyond;
+            if (Math.Abs(pushed) < Pixels) return false;
+            pushed = 0;
+            return true;
+        }
+    }
+
     // Smooth crossing: the pointer enters the monitor beside it level with where it left, and can cross
-    // along the whole edge. The mouse hook runs on a thread of its own that does nothing else: every
+    // along the whole edge. Sticky edge: it stops there first. Each works without the other. The mouse hook runs on a thread of its own that does nothing else: every
     // movement of the mouse waits for it. Apply, DisplaysChanged and Stop: UI thread.
     internal static class Crossing
     {
         internal static bool TakeInjected;      // for tests, which can't move the real mouse
 
         private static volatile PointerMap map;
+        private static volatile StickyEdge sticky;          // null = off
+        private static volatile bool smooth;
         private static Config config;
         private static string logged;
         private static Thread thread;
@@ -164,12 +209,14 @@ namespace SuperHotKey
         public static void DisplaysChanged()
         {
             if (config == null) return;
-            PointerMap m = config.SmoothCrossing ? Look(config) : null;
+            PointerMap m = config.SmoothCrossing || config.StickyEdge > 0 ? Look(config) : null;
             if (m != null && !m.Useful) m = null;
-            string now = m == null ? null : m.ToString();
-            if (now != null && now != logged) Log.Write("smooth crossing: " + now);
+            string now = m == null ? null : string.Format("smooth crossing {0}, sticky edge {1}: {2}", config.SmoothCrossing ? "on" : "off", config.StickyEdge > 0 ? config.StickyEdge + " px" : "off", m);
+            if (now != null && now != logged) Log.Write(now);
             logged = now;
             if (m == null) { Stop(); return; }
+            smooth = config.SmoothCrossing;
+            sticky = config.StickyEdge > 0 ? new StickyEdge(config.StickyEdge) : null;
             map = m;
             if (thread == null) Start();
         }
@@ -200,7 +247,7 @@ namespace SuperHotKey
                 proc = Callback;
                 IntPtr hook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0);
                 hooked = hook != IntPtr.Zero;
-                if (!hooked) Log.Write("smooth crossing: no mouse hook, error " + Marshal.GetLastWin32Error());
+                if (!hooked) Log.Write("pointer crossing: no mouse hook, error " + Marshal.GetLastWin32Error());
                 Native.MSG msg;
                 Native.PeekMessage(out msg, IntPtr.Zero, 0, 0, 0);  // makes the message queue, for Stop
                 ready.Set();
@@ -252,6 +299,10 @@ namespace SuperHotKey
                 // Held on its monitor, by Caps+X or a game.
                 Native.RECT clip;
                 if (Native.GetClipCursor(out clip) && (toX < clip.Left || toX >= clip.Right || toY < clip.Top || toY >= clip.Bottom)) return false;
+                StickyEdge edge = sticky;
+                bool cross = edge == null || Input.IsDown(VK.Ctrl) || edge.Push(m.Beyond(x), Environment.TickCount);
+                if (cross && !smooth) return false;
+                if (!cross) m.Stop(x, y, out toX, out toY);
                 return Native.SetCursorPos(toX, toY);
             }
         }

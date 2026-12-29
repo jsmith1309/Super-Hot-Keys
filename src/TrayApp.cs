@@ -212,6 +212,14 @@ namespace SuperHotKey
             Notify(on ? "Smooth pointer crossing: on" : "Smooth pointer crossing: off");
         }
 
+        private void ToggleSticky()
+        {
+            bool on = Settings.StickyEdge == 0;
+            if (!SaveSetting("pointer", "sticky_edge", on ? "on" : "off")) return;
+            LoadSettings(true);
+            Notify(on ? "Sticky edge: on. Push a little further to cross, or hold Ctrl" : "Sticky edge: off");
+        }
+
         private void SaveLevel(string monitor, double mm)
         {
             if (!SaveSetting("pointer", monitor, mm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " mm") || !SaveSetting("pointer", "smooth_crossing", "on")) return;
@@ -275,6 +283,10 @@ namespace SuperHotKey
             cross.Checked = Settings.SmoothCrossing;
             cross.Enabled = on > 1 || Settings.SmoothCrossing;
             displaysMenu.DropDownItems.Add(cross);
+            ToolStripMenuItem edge = new ToolStripMenuItem("Sticky edge between the monitors", null, delegate { ToggleSticky(); });
+            edge.Checked = Settings.StickyEdge > 0;
+            edge.Enabled = on > 1 || edge.Checked;
+            displaysMenu.DropDownItems.Add(edge);
             ToolStripMenuItem line = new ToolStripMenuItem("Line up the monitors for the pointer\u2026", null, delegate { LineUp.Show(Settings, SaveLevel); });
             line.Enabled = on > 1;
             displaysMenu.DropDownItems.Add(line);
