@@ -268,7 +268,8 @@ namespace SuperHotKey
 
         // Every second while a warning or break is up: each window still visible, in place, and
         // actually what shows at its centre? The first problem is logged with what covers it,
-        // and a screenshot of each monitor is saved to the "diagnostics" folder.
+        // and with save_pictures = on (off by default: they show what's on the screens) a screenshot
+        // of each monitor is saved to the "diagnostics" folder.
         private static void Verify()
         {
             if (reported) return;
@@ -291,7 +292,7 @@ namespace SuperHotKey
                 }
                 if (problems.Count == 0) return;
                 reported = true;
-                string shots = SaveScreenshots();
+                string shots = config.BreakPictures ? SaveScreenshots() : null;
                 Log.Write("eye break problem: " + string.Join("; ", problems.ToArray()) + (shots != null ? "; screenshots: " + shots : ""));
                 LogPlacement("state when the problem was found");
             }

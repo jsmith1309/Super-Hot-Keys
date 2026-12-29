@@ -98,6 +98,7 @@ namespace SuperHotKey
         public int BreakLengthSeconds = 20;
         public int BreakWarnSeconds = 10;
         public bool BreakAllowSkip;
+        public bool BreakPictures;            // save_pictures: of the screens, when a break doesn't show properly
         public string BreakMessage = "Look at something about 20 feet (6 m) away.";
 
         public readonly List<Scene> Scenes = new List<Scene>();
@@ -428,11 +429,14 @@ namespace SuperHotKey
             {
                 case "enabled":
                 case "allow_skip":
+                case "save_pictures":
                     bool on;
                     if (value.Equals("on", StringComparison.OrdinalIgnoreCase)) on = true;
                     else if (value.Equals("off", StringComparison.OrdinalIgnoreCase)) on = false;
                     else { Error(lineNo, name + " should be on or off"); return; }
-                    if (name == "enabled") BreaksEnabled = on; else BreakAllowSkip = on;
+                    if (name == "enabled") BreaksEnabled = on;
+                    else if (name == "allow_skip") BreakAllowSkip = on;
+                    else BreakPictures = on;
                     return;
                 case "every":
                     if (int.TryParse(value, out n) && n >= 1 && n <= 240) BreakEveryMinutes = n;

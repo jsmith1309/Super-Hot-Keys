@@ -392,8 +392,11 @@ every      = 20        ; minutes between breaks
 length     = 20        ; seconds each break lasts
 warn       = 10        ; seconds of warning (0 = none)
 allow_skip = on
+save_pictures = off    ; see below
 message    = Look at something about 20 feet (6 m) away.
 ```
+
+**A break doesn't show properly?** If another window covers it, `SuperHotKey.log` names the program that was in the way. If that isn't enough to find the cause, set `save_pictures = on`: from then on, a picture of each monitor is saved in the `diagnostics` folder, beside `SuperHotKey.exe`, whenever it happens. It's off by default, because the pictures show whatever is on your screens. Turn it off again afterwards, and delete the folder.
 
 ---
 
@@ -518,7 +521,7 @@ The first name is the program's file name without `.exe`, as shown in Task Manag
 - **The sequence of the keys you press is never recorded**, whatever you turn on.
 - **Counting keys is off by default.** If you turn it on, only numbers are kept: how many keys, or how often each one ([Daily stats](#daily-stats)).
 - **The log**, `SuperHotKey.log`, lists problems and which of SuperHotKey's own shortcuts ran, with the time. It never contains what you type.
-- **Screenshots** are taken only when you press **Caps+P**, with one exception: if another window covers an eye break or its warning, a picture of each monitor is saved in the `diagnostics` folder, to find out why. Only the newest 20 are kept, and you can delete them at any time.
+- **Screenshots** are taken only when you press **Caps+P**. One setting can change that, `save_pictures` for [eye breaks](#eye-breaks), and it's **off by default**.
 - **Everything stays on your PC.** SuperHotKey doesn't connect to the internet. (Caps+G opens your browser, which does.)
 
 ---

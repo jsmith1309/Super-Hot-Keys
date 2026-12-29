@@ -296,6 +296,7 @@ Every 20 minutes every screen goes dark for 20 seconds, with a countdown and a r
 - Time away counts as rest: 5 minutes without input, a locked PC, sleep or turning the screens off (`screens_off`) start the count over when you're back.
 - During a break, keys you press don't reach your apps; Esc and Alt+F4 don't end it. With `allow_skip = on` (as shipped) you get a **Skip** button and **Postpone 5 min** on the notice.
 - Tray menu: **Eye breaks** (on/off, shows when the next one is due) and **Take an eye break now**. The action `eye_break` (or `eye_break toggle`) can be put on any shortcut.
+- **A break doesn't show properly?** If another window covers a break or its warning, or it appears in the wrong place, `SuperHotKey.log` says so and names the window's program. To see it as well, set `save_pictures = on`: a picture of each monitor is then saved in the `diagnostics` folder beside the program, with whatever is on the screens at that moment. It's **off by default**. Only the newest 20 pictures are kept, and turning it off doesn't delete them.
 
 ```ini
 [eye_breaks]
@@ -304,6 +305,7 @@ every      = 20        ; minutes between breaks
 length     = 20        ; seconds each break lasts
 warn       = 10        ; seconds of warning (0 = none)
 allow_skip = on
+save_pictures = off    ; on: pictures of the screens if a break doesn't show properly
 message    = Look at something about 20 feet (6 m) away.
 ```
 
@@ -325,7 +327,7 @@ With `daily_stats = on` under `[settings]`, `CapsLock+U` shows today, the last 7
 - `SuperHotKey.log` lists problems and which of SuperHotKey's own shortcuts ran, with the time (`Caps+N -> note`), never what you type.
 - For snippets, the last few characters typed are held in memory to recognise a trigger. They're never saved.
 - `note` saves the text you select, in the file you choose, and only when you press its shortcut.
-- **Screenshots** are taken only when you press the screenshot shortcut, with one exception: if another window covers an eye break or its warning, or it appears in the wrong place, a picture of each monitor is saved in the `diagnostics` folder beside the program, to find out why. Only the newest 20 are kept. You can delete them at any time.
+- **Screenshots** are taken only when you press the screenshot shortcut. One setting can change that, and it's **off by default**: with `save_pictures = on` under `[eye_breaks]`, a picture of each monitor is saved when an eye break doesn't show properly (see [Eye breaks](#eye-breaks)).
 - `window-layouts.ini` holds the names of the programs in your layouts and how to start them, with fingerprints of the window titles, not the titles.
 - All of this stays in files on your PC. SuperHotKey has no code to connect to the internet. (`google` and `run` with a web address open your browser, which does.)
 
@@ -351,7 +353,7 @@ daily_stats = off     ; on = count for the daily stats; keys = each key by itsel
 | `display-layout.ini` | The place of a monitor you turned off from the tray, until it's back on |
 | `wallpaper-changed.txt` | When the wallpaper last changed |
 | `SuperHotKey.log`, `SuperHotKey.old.log` | Problems, and which shortcuts ran. At 512 KB the log becomes the old one, and a new one is started |
-| `diagnostics` | Pictures of an eye break that didn't show properly (see [Privacy](#privacy-what-is-recorded)) |
+| `diagnostics` | Pictures of an eye break that didn't show properly, only with `save_pictures = on` (see [Eye breaks](#eye-breaks)). You can delete them at any time |
 
 Quick notes are in your Documents folder.
 

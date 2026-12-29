@@ -1682,6 +1682,12 @@ namespace SuperHotKey.Tests
             Config c = Config.Parse("[eye_breaks]\nenabled = on\nevery = 25\nlength = 30\nwarn = 0\nallow_skip = on\nmessage = Blink ; and breathe\nevery = 999\n");
             Eq(1, c.Errors.Count, "every = 999 rejected");
             True(c.BreaksEnabled && c.BreakAllowSkip, "on, skip allowed");
+            True(!c.BreakPictures && !new Config().BreakPictures, "no pictures of the screens unless asked for");
+            c = Config.Parse("[eye_breaks]\nsave_pictures = on\n");
+            True(c.BreakPictures && c.Errors.Count == 0, "pictures asked for");
+            c = Config.Parse("[eye_breaks]\nsave_pictures = yes\n");
+            True(!c.BreakPictures && c.Errors.Count == 1, "anything but on: no pictures");
+            c = Config.Parse("[eye_breaks]\nenabled = on\nevery = 25\nlength = 30\nwarn = 0\nallow_skip = on\nmessage = Blink ; and breathe\nevery = 999\n");
             Eq(25, c.BreakEveryMinutes, "every");
             Eq(30, c.BreakLengthSeconds, "length");
             Eq(0, c.BreakWarnSeconds, "warn");
