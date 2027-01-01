@@ -13,6 +13,8 @@ namespace SuperHotKey
         private const int WaitMs = 5000;        // but don't wait longer than this
         private const int BackMs = 20000;       // input over this long: you're back
         private const int KnockMs = 60000;      // no more input for this long: the mouse was only knocked
+        private const int SettleMs = 5000;      // after the screens come on, monitors can go and come back for 4 s
+        private const int MaxAgain = 3;         // turn them off again this often, no more
 
         private enum Hold { None, Dark, Lit }   // Lit: there was input since, but are you back?
 
@@ -23,6 +25,7 @@ namespace SuperHotKey
         internal static Action TurnOff = PostTurnOff;
         internal static Action Suspend = StartSuspend;
         internal static Func<uint, uint> SetState = Native.SetThreadExecutionState;
+        internal static Action<bool> Listen = ListenToMouse;
 
         internal static Func<int> LastKey = delegate { return 0; };         // set by TrayApp
         internal static Func<Point> Pointer = delegate { return System.Windows.Forms.Cursor.Position; };
@@ -38,6 +41,13 @@ namespace SuperHotKey
         private static bool marked;             // for the log: what turns the screens on again
         private static int markedAt;
         private static Point markedPointer;
+
+        // Some wireless mice send a last report when they go to sleep, about 5 minutes after they were used.
+        // Nothing moved and no button changed, but it turns the screens on. All since the last Mark:
+        private static bool listening, empty, used;
+        private static int emptyAt;
+        private static bool lookAgain;          // the screens came on: was that all it was?
+        private static int onAt, again;
 
         // Windows tells this window when the screens go off and on.
         public static void Attach(IntPtr window)
@@ -64,6 +74,8 @@ namespace SuperHotKey
             }
             if (!marked) return;
             marked = false;
+            lookAgain = true;
+            onAt = Clock();
             Log.Write(string.Format(CultureInfo.InvariantCulture, "screens on again after {0:0.0} s: {1}", unchecked(Clock() - markedAt) / 1000.0, Cause()));
         }
 
@@ -72,6 +84,36 @@ namespace SuperHotKey
             marked = true;
             markedAt = Clock();
             markedPointer = Pointer();
+            empty = used = lookAgain = false;
+            Follow(true);
+        }
+
+        private static void Follow(bool on)
+        {
+            if (on == listening) return;
+            listening = on;
+            Listen(on);
+        }
+
+        internal static void MouseReport(bool nothingInIt)
+        {
+            if (!listening) return;
+            if (nothingInIt)
+            {
+                empty = true;
+                emptyAt = Clock();
+            }
+            else
+            {
+                used = true;
+                Follow(false);
+            }
+        }
+
+        // Keys, touch and pens don't come through MouseReport, but Windows notes the time of all input.
+        private static bool OnlyEmpty()
+        {
+            return empty && !used && unchecked(LastKey() - markedAt) <= 0 && unchecked(LastInput() - emptyAt) <= 0;
         }
 
         internal static string Cause()
@@ -80,6 +122,7 @@ namespace SuperHotKey
             Point p = Pointer();
             int distance = Math.Max(Math.Abs(p.X - markedPointer.X), Math.Abs(p.Y - markedPointer.Y));
             if (distance > 0) return string.Format("the mouse moved ({0} px)", distance);
+            if (OnlyEmpty()) return "the mouse sent an empty signal";
             return unchecked(LastInput() - markedAt) > 0 ? "other input, such as a click" : "no key or mouse, something else turned them on";
         }
 
@@ -100,13 +143,19 @@ namespace SuperHotKey
             WhenQuiet(delegate
             {
                 if (hold == Hold.None) startedAt = Clock();
-                hold = Hold.Dark;
-                Apply();                        // first, so that the PC can't fall asleep in between
-                darkAt = Clock();
-                Mark();
-                Log.Write("screens off, PC stays awake");
-                TurnOff();
+                again = 0;
+                Darken("screens off, PC stays awake");
             });
+        }
+
+        private static void Darken(string log)
+        {
+            hold = Hold.Dark;
+            Apply();                            // first, so that the PC can't fall asleep in between
+            darkAt = Clock();
+            Mark();
+            Log.Write(log);
+            TurnOff();
         }
 
         public static void Sleep()
@@ -150,6 +199,13 @@ namespace SuperHotKey
                 pending = null;
                 work();
             }
+            else if (lookAgain && unchecked(now - onAt) >= SettleMs)
+            {
+                lookAgain = false;
+                if (!OnlyEmpty()) return;       // the next step goes on as usual
+                if (again++ < MaxAgain) Darken("screens off again: it was only the mouse's empty signal");
+                else Log.Write("screens stay on: the mouse keeps sending empty signals");
+            }
             else if (hold == Hold.Dark && unchecked(input - darkAt) > 0)
             {
                 hold = Hold.Lit;
@@ -178,6 +234,11 @@ namespace SuperHotKey
         // would turn them on again, or keep them on after the mouse was knocked.
         private static void Apply()
         {
+            if (!Holding)
+            {
+                lookAgain = false;
+                Follow(false);
+            }
             uint flags = Native.ES_CONTINUOUS;
             if (keepAwake || Holding) flags |= Native.ES_SYSTEM_REQUIRED;
             if (keepAwake && !Holding) flags |= Native.ES_DISPLAY_REQUIRED;
@@ -188,6 +249,27 @@ namespace SuperHotKey
         private static void PostTurnOff()
         {
             Native.PostMessage(owner, Native.WM_SYSCOMMAND, new IntPtr(Native.SC_MONITORPOWER), new IntPtr(2));
+        }
+
+        private static void ListenToMouse(bool on)
+        {
+            Native.RAWINPUTDEVICE d = new Native.RAWINPUTDEVICE();
+            d.usUsagePage = 1;
+            d.usUsage = 2;
+            d.dwFlags = on ? Native.RIDEV_INPUTSINK : Native.RIDEV_REMOVE;
+            d.hwndTarget = on ? owner : IntPtr.Zero;
+            if (!Native.RegisterRawInputDevices(ref d, 1, (uint)Marshal.SizeOf(typeof(Native.RAWINPUTDEVICE))))
+                Log.Write("Can't follow what the mouse sends, error " + Marshal.GetLastWin32Error());
+        }
+
+        // WM_INPUT, only while Listen is on.
+        public static void MouseInput(IntPtr data)
+        {
+            Native.RAWMOUSE m;
+            uint size = (uint)Marshal.SizeOf(typeof(Native.RAWMOUSE));
+            uint got = Native.GetRawInputData(data, Native.RID_INPUT, out m, ref size, (uint)Marshal.SizeOf(typeof(Native.RAWINPUTHEADER)));
+            if (got == 0 || got == uint.MaxValue || m.header.dwType != 0) return;
+            MouseReport(m.ulButtons == 0 && m.lLastX == 0 && m.lLastY == 0 && (m.usFlags & Native.MOUSE_MOVE_ABSOLUTE) == 0);
         }
 
         // On a worker thread: SetSuspendState only returns after the PC wakes up.

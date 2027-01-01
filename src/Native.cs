@@ -172,6 +172,49 @@ namespace SuperHotKey
         [DllImport("user32.dll", SetLastError = true)]
         public static extern IntPtr RegisterPowerSettingNotification(IntPtr hRecipient, ref Guid PowerSettingGuid, uint Flags);
 
+        // ---- what the mouse itself sends ----
+        public const int WM_INPUT = 0x00FF;
+        public const uint RID_INPUT = 0x10000003;
+        public const uint RIDEV_REMOVE = 1;
+        public const uint RIDEV_INPUTSINK = 0x100;      // also while another program is in front
+        public const ushort MOUSE_MOVE_ABSOLUTE = 1;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUTDEVICE
+        {
+            public ushort usUsagePage;
+            public ushort usUsage;
+            public uint dwFlags;
+            public IntPtr hwndTarget;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUTHEADER
+        {
+            public uint dwType;     // 0: a mouse
+            public uint dwSize;
+            public IntPtr hDevice;
+            public IntPtr wParam;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWMOUSE
+        {
+            public RAWINPUTHEADER header;
+            public ushort usFlags;
+            public uint ulButtons;  // buttons and wheel
+            public uint ulRawButtons;
+            public int lLastX;
+            public int lLastY;
+            public uint ulExtraInformation;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RegisterRawInputDevices(ref RAWINPUTDEVICE pRawInputDevices, uint uiNumDevices, uint cbSize);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern uint GetRawInputData(IntPtr hRawInput, uint uiCommand, out RAWMOUSE pData, ref uint pcbSize, uint cbSizeHeader);
+
         // ---- clipboard ----
         [DllImport("user32.dll")]
         public static extern uint GetClipboardSequenceNumber();

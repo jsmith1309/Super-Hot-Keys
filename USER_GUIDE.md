@@ -416,6 +416,7 @@ While it's on, the tray icon has an amber dot. With a timer, the tray menu shows
 **Screens off while the PC works: Caps+Z.** For a long download, a render or music with dark screens. Let go of the keys and the mouse, and the screens go off about half a second later. You don't need Caps+A as well.
 
 - Press a key or move the mouse to turn the screens on.
+- Some wireless mice wake the screens by themselves, about 5 minutes after you last used them. The screens then go off again after about 5 seconds.
 - The PC won't go to sleep by itself until you've used it again for about 20 seconds. So if the mouse only gets knocked, the work goes on.
 
 ---

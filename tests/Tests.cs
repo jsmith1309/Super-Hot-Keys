@@ -448,6 +448,7 @@ namespace SuperHotKey.Tests
             Func<bool> oldKeys = Power.KeysHeld; Func<int> oldClock = Power.Clock, oldInput = Power.LastInput;
             Func<int> oldKey = Power.LastKey; Func<System.Drawing.Point> oldPointer = Power.Pointer; int key = int.MaxValue - 4000; System.Drawing.Point at = new System.Drawing.Point(100, 100);
             Action oldOff = Power.TurnOff, oldSuspend = Power.Suspend; Func<uint, uint> oldState = Power.SetState;
+            Action<bool> oldListen = Power.Listen; bool listening = false;
             // The clock starts just before it wraps round, as it does after 25 days without a restart.
             int now = int.MaxValue - 3000, input = now; bool held = true; string done = ""; uint state = 0;
             const uint Pc = Native.ES_CONTINUOUS | Native.ES_SYSTEM_REQUIRED, Both = Pc | Native.ES_DISPLAY_REQUIRED;
@@ -463,6 +464,7 @@ namespace SuperHotKey.Tests
                 Power.TurnOff = delegate { done += "off(" + (state == Pc) + ") "; };
                 Power.Suspend = delegate { done += "sleep "; };
                 Power.SetState = delegate(uint f) { state = f; return 0; };
+                Power.Listen = delegate(bool on) { listening = on; };
 
                 Power.ScreensOff();
                 wait(2000);
@@ -523,12 +525,49 @@ namespace SuperHotKey.Tests
                 Eq("the mouse moved (3 px)", Power.Cause(), "the mouse");
                 key = now;
                 Eq("a key was pressed", Power.Cause(), "a key");
+
+                // A wireless mouse that goes to sleep sends a last report without anything in it. That turns
+                // the screens on, so they're turned off again.
+                Power.Stop();
+                True(!listening, "the mouse isn't followed otherwise");
+                Action off = delegate { done = ""; Power.ScreensOff(); wait(1000); wait(300000); };
+                Action empty = delegate { input = now; Power.MouseReport(true); Power.ScreensChanged(true); };
+                off();
+                True(listening, "but it is while the screens are off");
+                empty();
+                Eq("the mouse sent an empty signal", Power.Cause(), "in the log");
+                wait(4000);
+                Eq("off(True) ", done, "first Windows has to find all monitors again");
+                wait(2000);
+                Eq("off(True) off(True) ", done, "then off again");
+                True(Power.Dark && state == Pc, "as if nothing had happened");
+                empty(); wait(6000);
+                empty(); wait(6000);
+                Eq("off(True) off(True) off(True) off(True) ", done, "three times");
+                empty(); wait(6000);
+                Eq("off(True) off(True) off(True) off(True) ", done, "but it doesn't go on for ever");
+                Action<string, Action> stays = delegate(string what, Action act)
+                {
+                    off(); empty(); wait(2000); act(); wait(10000);
+                    Eq("off(True) ", done, "they stay on: " + what);
+                };
+                stays("the mouse is used", delegate { input = now; Power.MouseReport(false); });
+                True(!listening, "no need to follow it any more");
+                stays("used, then empty again", delegate { input = now; Power.MouseReport(false); Power.MouseReport(true); });
+                stays("a key", delegate { input = key = now; });
+                stays("touch or a pen", delegate { input = now; });
+                off(); input = now; Power.ScreensChanged(true); wait(10000);
+                Eq("off(True) ", done, "they stay on: nothing from the mouse at all");
+                off(); empty(); wait(2000); Power.Stop(); wait(10000);
+                Eq("off(True) ", done, "closing the program: not turned off any more");
+                Power.ScreensOff(); wait(1000); use(22000);
+                True(!listening && !Power.Holding, "you're back: the mouse isn't followed any more");
             }
             finally
             {
                 Power.Stop();
                 Power.KeysHeld = oldKeys; Power.Clock = oldClock; Power.LastInput = oldInput; Power.LastKey = oldKey; Power.Pointer = oldPointer;
-                Power.TurnOff = oldOff; Power.Suspend = oldSuspend; Power.SetState = oldState;
+                Power.TurnOff = oldOff; Power.Suspend = oldSuspend; Power.SetState = oldState; Power.Listen = oldListen;
             }
         }
 

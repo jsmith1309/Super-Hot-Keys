@@ -376,7 +376,7 @@ Quick notes are in your Documents folder.
 
 - **Admin windows:** Windows doesn't pass keys to a normal program while an admin window (Task Manager, an elevated terminal) is in front, so SuperHotKey's shortcuts don't work there. If you need them there for a while, exit SuperHotKey and start it with right-click → Run as administrator; programs it then starts (Win+B, Win+T, Google, Open settings) still open with normal rights, and if that isn't possible they aren't started at all. Keep admin runs short: this folder can be changed without admin rights, so anything run as admin from it trusts files any program of yours could have altered.
 - **Keyboard without a ScrollLock key:** many compact keyboards put ScrollLock on an Fn combination (list them with Caps+F), so `Win+ScrollLock` becomes Win + Fn + that key. `Win+NumLock` does the same and is easier to reach.
-- **Screens off** (`CapsLock+Z`) stops Windows putting the PC to sleep by itself until you've used it again for about 20 seconds. If the mouse is only knocked, the screens come on, the PC stays awake, and Windows turns the screens off again after its own time. If they come on by themselves, `SuperHotKey.log` says whether it was the mouse, a key or neither. On PCs with "Modern Standby" (mostly laptops; `powercfg /a` lists it as S0), turning the screens off can put the PC to sleep all the same.
+- **Screens off** (`CapsLock+Z`) stops Windows putting the PC to sleep by itself until you've used it again for about 20 seconds. If the mouse is only knocked, the screens come on, the PC stays awake, and Windows turns the screens off again after its own time. Some wireless mice send an empty signal when they go to sleep, about 5 minutes after you last used them, and Windows turns the screens on for it: SuperHotKey turns them off again after about 5 seconds (at most 3 times). If they come on by themselves and stay on, `SuperHotKey.log` says whether it was the mouse, a key or neither. On PCs with "Modern Standby" (mostly laptops; `powercfg /a` lists it as S0), turning the screens off can put the PC to sleep all the same.
 - **Sleep** may hibernate instead if hibernation is enabled on the PC.
 - Keys sent by other programs (including AutoHotkey, remote-control tools and the on-screen keyboard) are ignored on purpose.
 
@@ -435,6 +435,7 @@ Automated tests can't press real keys, so check these by hand after a change. **
 - [ ] `Win+ScrollLock` (or `Win+NumLock`) turns the icon grey and stops all of the above except the lock keys; pressing it again resumes.
 - [ ] Left-click on the tray icon lists every shortcut. Edit `keys.ini` (add a line with a mistake), choose Reload: the mistake is reported with its line number and the rest works.
 - [ ] `CapsLock+Z` turns both screens off, also when the keys are held for a second; something playing or downloading goes on. A key or the mouse turns them on.
+- [ ] `CapsLock+Z` right after using a wireless mouse, then 7 minutes without touching anything: if the screens come on, they go off again within about 6 seconds.
 - [ ] `Win+Shift+F12` sleeps the PC (last, as it ends the session).
 
 </details>

@@ -847,6 +847,7 @@ namespace SuperHotKey
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Native.WM_POWERBROADCAST && m.WParam.ToInt64() == Native.PBT_POWERSETTINGCHANGE) Power.SettingChanged(m.LParam);
+            if (m.Msg == Native.WM_INPUT) Power.MouseInput(m.LParam);
             if (m.Msg == Native.WM_CLIPBOARDUPDATE) ClipTools.Changed();
             base.WndProc(ref m);
         }
