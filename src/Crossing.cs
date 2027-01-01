@@ -182,6 +182,46 @@ namespace SuperHotKey
         }
     }
 
+    internal enum HookNews { None, Lost, Back }
+
+    // Windows stops calling a hook that was too slow, and doesn't say so. What shows it: the pointer moves,
+    // but the hook isn't called. No Windows calls: tested by itself.
+    internal sealed class HookWatch
+    {
+        private const int Needed = 3;           // programs can move the pointer too, without the hook being called
+        private const int FirstWaitMs = 10000, LongestWaitMs = 600000;   // between two tries
+
+        private bool started, tried, waiting;
+        private int calls, x, y, misses, triedAt, waitMs;
+
+        // About once a second. hookCalls: how often the hook was called so far. Lost: connect it again.
+        public HookNews Look(int hookCalls, int atX, int atY, int now, Func<bool> outOfReach)
+        {
+            bool called = !started || hookCalls != calls, moved = atX != x || atY != y;
+            started = true;
+            calls = hookCalls;
+            x = atX;
+            y = atY;
+            if (called)
+            {
+                misses = 0;
+                if (!waiting) return HookNews.None;
+                waiting = false;
+                return HookNews.Back;
+            }
+            if (!moved || outOfReach()) return HookNews.None;
+            misses++;
+            int since = unchecked(now - triedAt);
+            if (misses < Needed || (tried && since < waitMs)) return HookNews.None;
+            bool longAgo = !waiting && since > LongestWaitMs;       // and it has worked since
+            waitMs = tried && !longAgo ? Math.Min(LongestWaitMs, waitMs * 2) : FirstWaitMs;
+            misses = 0;
+            tried = waiting = true;
+            triedAt = now;
+            return HookNews.Lost;
+        }
+    }
+
     // Smooth crossing: the pointer enters the monitor beside it level with where it left, and can cross
     // along the whole edge. Sticky edge: it stops there first. Each works without the other. The mouse hook
     // also measures the way for the daily stats. It runs on a thread of its own that does nothing else:
@@ -199,6 +239,8 @@ namespace SuperHotKey
         private static Thread thread;
         private static uint threadId;
         private static bool hooked;
+        private static volatile int calls;                  // of the hook, for HookWatch
+        private static HookWatch watch;
         private static Native.LowLevelKeyboardProc proc;    // kept here so that the GC doesn't free it
         private static readonly int ExtraAt = IntPtr.Size == 8 ? 24 : 20;   // dwExtraInfo in MSLLHOOKSTRUCT
 
@@ -256,7 +298,13 @@ namespace SuperHotKey
                 Native.PeekMessage(out msg, IntPtr.Zero, 0, 0, 0);  // makes the message queue, for Stop
                 ready.Set();
                 if (!hooked) return;
-                while (Native.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) { }
+                while (Native.GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
+                {
+                    if (msg.message != Native.WM_APP) continue;
+                    Native.UnhookWindowsHookEx(hook);       // in case it's still there
+                    hook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, proc, Native.GetModuleHandle(null), 0);
+                    if (hook == IntPtr.Zero) Log.Write("mouse: couldn't connect again, error " + Marshal.GetLastWin32Error());
+                }
                 Native.UnhookWindowsHookEx(hook);
             });
             thread.Name = "Mouse hook";
@@ -264,7 +312,22 @@ namespace SuperHotKey
             thread.Priority = ThreadPriority.Highest;
             thread.Start();
             ready.WaitOne();
+            watch = new HookWatch();
             if (!hooked) thread = null;     // the next reload tries again
+        }
+
+        // Once a second: is the hook still called?
+        public static void Check()
+        {
+            Native.POINT p;
+            if (thread == null) return;
+            int now = calls;
+            if (!Native.GetCursorPos(out p)) return;
+            HookNews news = watch.Look(now, p.X, p.Y, Environment.TickCount, OutOfReach.Mouse);
+            if (news == HookNews.Back) Log.Write("mouse: connected again");
+            if (news != HookNews.Lost) return;
+            Log.Write("mouse: it moves, but Windows no longer tells us. Connecting again");
+            Native.PostThreadMessage(threadId, Native.WM_APP, IntPtr.Zero, IntPtr.Zero);
         }
 
         public static void Stop()
@@ -280,6 +343,7 @@ namespace SuperHotKey
         // Reads only the numbers it needs: making an object for each movement would keep the GC busy.
         internal static IntPtr Callback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+            calls++;
             PointerMap m = map;
             PointerMeter way = meter;
             if (nCode >= 0 && (m != null || way != null) && wParam.ToInt64() == Native.WM_MOUSEMOVE)

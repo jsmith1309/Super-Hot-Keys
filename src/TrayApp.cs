@@ -107,7 +107,7 @@ namespace SuperHotKey
             // change a lock key, so check them every second.
             lockTimer = new Timer();
             lockTimer.Interval = 1000;
-            lockTimer.Tick += delegate { EnforceLocks(); CheckAwakeTimer(); DailyStats.Tick(DateTime.Now); };
+            lockTimer.Tick += delegate { EnforceLocks(); CheckAwakeTimer(); DailyStats.Tick(DateTime.Now); Crossing.Check(); };
             lockTimer.Start();
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;

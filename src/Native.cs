@@ -17,6 +17,7 @@ namespace SuperHotKey
         public const uint LLKHF_UP = 0x80;
         public const uint WM_QUIT = 0x0012;
         public const uint WM_TIMER = 0x0113;
+        public const uint WM_APP = 0x8000;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct KBDLLHOOKSTRUCT
@@ -437,6 +438,9 @@ namespace SuperHotKey
 
         [DllImport("user32.dll")]
         public static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr WindowFromPoint(POINT Point);
 
         [DllImport("user32.dll")]
         public static extern bool SetCursorPos(int x, int y);

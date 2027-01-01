@@ -490,10 +490,21 @@ namespace SuperHotKey
             IntPtr desktop = Native.OpenInputDesktop(0, false, Native.DESKTOP_READOBJECTS);
             if (desktop == IntPtr.Zero) return true; // UAC prompt or lock screen
             Native.CloseDesktop(desktop);
-            IntPtr fg = Native.GetForegroundWindow();
-            if (fg == IntPtr.Zero) return false;     // just switching between windows
+            return IsAbove(Native.GetForegroundWindow());
+        }
+
+        // The mouse also goes unseen over an admin window that isn't in front.
+        public static bool Mouse()
+        {
+            Native.POINT p;
+            return Now() || !Native.GetCursorPos(out p) || IsAbove(Native.WindowFromPoint(p));
+        }
+
+        private static bool IsAbove(IntPtr window)
+        {
+            if (window == IntPtr.Zero) return false; // just switching between windows
             uint pid;
-            Native.GetWindowThreadProcessId(fg, out pid);
+            Native.GetWindowThreadProcessId(window, out pid);
             if (ownLevel == 0) ownLevel = Level((uint)System.Diagnostics.Process.GetCurrentProcess().Id);
             return Level(pid) > ownLevel;
         }

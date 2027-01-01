@@ -43,6 +43,7 @@ namespace SuperHotKey.Tests
             Run("scenes", SceneTests);
             Run("the taskbar's room", TaskbarTests);
             Run("smooth crossing", CrossingTests);
+            Run("mouse connection lost", HookWatchTests);
             Run("sleep and screens off", PowerTests);
             Run("full-screen games and videos", FullScreenTests);
             Run("dimming the other monitor", DimTests);
@@ -944,6 +945,45 @@ namespace SuperHotKey.Tests
             True(c.TaskbarSpace && c.Errors.Count == 0, "the setting");
             Eq(1, Config.Parse("[display]\ntaskbar_space = maybe\n").Errors.Count, "neither on nor off");
             True(!Config.Parse("").TaskbarSpace, "off by default");
+        }
+
+        // One letter per second. m: the pointer moved and the hook was told. !: moved, not told. a: the same,
+        // over an admin window. c: told, but not moved (a click). Dot: nothing.
+        private static string Watch(HookWatch w, string seconds, ref int now, ref int calls, ref int x)
+        {
+            string news = "";
+            foreach (char s in seconds)
+            {
+                now = unchecked(now + 1005);    // timers are always a little late
+                if (s == 'm' || s == '!' || s == 'a') x += 5;
+                if (s == 'm' || s == 'c') calls += 20;
+                HookNews n = w.Look(calls, x, 100, now, delegate { return s == 'a'; });
+                news += n == HookNews.Lost ? 'L' : n == HookNews.Back ? 'B' : '-';
+            }
+            return news;
+        }
+
+        private static void HookWatchTests()
+        {
+            int now = int.MaxValue - 4000, calls = 0, x = 500;     // the clock wraps round on the way
+            HookWatch w = new HookWatch();
+            Eq("----------", Watch(w, ".mm..c.m..", ref now, ref calls, ref x), "all is well");
+            Eq("-----", Watch(w, "!.!.m", ref now, ref calls, ref x), "a program put the pointer somewhere, twice");
+            Eq("------", Watch(w, "!!m!!c", ref now, ref calls, ref x), "the count starts over");
+            Eq("----------", Watch(w, "aaaaaaaaaa", ref now, ref calls, ref x), "Windows hides the mouse over admin windows");
+            Eq("----L", Watch(w, "!..!!", ref now, ref calls, ref x), "moved in three looks without a word: lost");
+            Eq("-B--", Watch(w, ".mmm", ref now, ref calls, ref x), "connected again, said once");
+
+            w = new HookWatch();
+            Eq("---L", Watch(w, ".!!!", ref now, ref calls, ref x), "lost");
+            Eq("---------L", Watch(w, "!!!!!!!!!!", ref now, ref calls, ref x), "it didn't help: tried again after 10 s");
+            Eq("-------------------L", Watch(w, new string('!', 20), ref now, ref calls, ref x), "then after 20 s");
+            string hour = Watch(w, new string('!', 3600), ref now, ref calls, ref x);
+            Eq(9, hour.Split('L').Length - 1, "then less and less often, at least every 10 minutes");
+            Eq("B", Watch(w, "m", ref now, ref calls, ref x), "and it's noticed when it works");
+            Watch(w, new string('m', 700), ref now, ref calls, ref x);
+            Eq("--L", Watch(w, "!!!", ref now, ref calls, ref x), "lost another time, much later: at once");
+            Eq("---------L", Watch(w, "m!!!!!!!!!", ref now, ref calls, ref x).Replace('B', '-'), "and soon after that, again after 10 s");
         }
 
         private static void CrossingTests()
